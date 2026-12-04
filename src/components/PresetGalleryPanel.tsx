@@ -37,6 +37,9 @@ function defaultCategoryForMode(mode: PresetClockMode): PresetCategory {
   if (mode === ClockMode.Countdown) {
     return PresetCategory.Meditation;
   }
+  if (mode === ClockMode.EventCountdown) {
+    return PresetCategory.General;
+  }
   return PresetCategory.Work;
 }
 
@@ -114,7 +117,7 @@ export function PresetGalleryPanel({
         role="tablist"
         aria-label="Preset timer modes"
         data-testid="preset-mode-tabs"
-        className="grid grid-cols-3 gap-1.5 sm:gap-2"
+        className="grid grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-2"
       >
         {orderedModes.map((mode, index) => {
           const opt = getPresetModeOption(mode);
@@ -282,7 +285,7 @@ export function PresetGalleryPanel({
           <button
             type="button"
             onClick={() => onConfigureModeInTimerTab(selectedMode)}
-            className="min-h-[36px] px-2 text-[11px] font-medium settings-accent-text hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex min-h-[44px] items-center px-2 text-[11px] font-medium settings-accent-text hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
             Adjust {selectedModeMeta.shortLabel} values
           </button>
@@ -302,7 +305,7 @@ export function PresetGalleryPanel({
                 setPresetName(e.target.value);
                 if (presetError) setPresetError(null);
               }}
-              className="h-11 min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs text-white placeholder:text-slate-500 settings-focus-ring"
+              className="h-11 min-h-[44px] w-full min-w-0 sm:flex-1 shrink-0 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs text-white placeholder:text-slate-500 settings-focus-ring"
             />
             <div className="flex items-center gap-2 shrink-0">
               <select

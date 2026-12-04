@@ -4,6 +4,7 @@ import { DEFAULT_SOLAR_SCHEDULE, SolarScheduleSettings } from './solar';
 export enum ClockMode {
   Stopwatch = 'stopwatch',
   Countdown = 'countdown',
+  EventCountdown = 'event',
   TimeUntil = 'time-until',
   Interval = 'interval',
   Jujitsu = 'jujitsu',
@@ -100,6 +101,21 @@ export interface TimeUntilTarget {
   ss: number;
 }
 
+export interface EventCountdownConfig {
+  title: string;
+  dateIso: string;
+  hh: number;
+  mm: number;
+}
+
+export interface EventCountdownParts {
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  isReached: boolean;
+}
+
 export interface IntervalConfig {
   work: CountdownTarget;
   rest: CountdownTarget;
@@ -183,6 +199,7 @@ export interface ClockSettings {
   autoFullscreenWebApp: boolean;
   autoDimEnabled: boolean;
   countdownTarget: CountdownTarget;
+  eventConfig: EventCountdownConfig;
   timeUntilTarget: TimeUntilTarget;
   intervalConfig: IntervalConfig;
   jujitsuConfig: JujitsuConfig;
@@ -309,6 +326,14 @@ export const COLOR_PRESETS: readonly ColorPreset[] = [
   },
 ];
 
+export function getDefaultEventDateIso(now: Date = new Date()): string {
+  const currentYear = now.getFullYear();
+  const jan7ThisYear = new Date(currentYear, 0, 7, 0, 0, 0, 0);
+  const targetYear =
+    jan7ThisYear.getTime() > now.getTime() ? currentYear : currentYear + 1;
+  return `${String(targetYear).padStart(4, '0')}-01-07`;
+}
+
 export const DEFAULT_SETTINGS: ClockSettings = {
   mode: ClockMode.Stopwatch,
   liveClockTimezone: LiveClockTimezone.Local,
@@ -329,6 +354,12 @@ export const DEFAULT_SETTINGS: ClockSettings = {
     hh: 0,
     mm: 5,
     ss: 0,
+  },
+  eventConfig: {
+    title: '7 de Janeiro',
+    dateIso: getDefaultEventDateIso(),
+    hh: 0,
+    mm: 0,
   },
   timeUntilTarget: {
     hh: 17,
@@ -545,6 +576,133 @@ export function computeMsUntilTargetTime(
   return Math.max(0, targetTimestampMs - now.getTime());
 }
 
+export function isValidDateIso(dateIso: string): boolean {
+  if (typeof dateIso !== 'string') return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso.trim());
+  if (!match) return false;
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+  if (year < 1970 || year > 2199 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const candidate = new Date(year, month - 1, day);
+  return (
+    candidate.getFullYear() === year &&
+    candidate.getMonth() === month - 1 &&
+    candidate.getDate() === day
+  );
+}
+
+export function sanitizeEventConfig(
+  raw?: Partial<EventCountdownConfig> | null,
+  fallbackDateIso?: string
+): EventCountdownConfig {
+  const clampInt = (val: number | undefined, min: number, max: number): number => {
+    if (val === undefined || !Number.isFinite(val)) return min;
+    return Math.min(max, Math.max(min, Math.floor(val)));
+  };
+
+  const rawTitle =
+    typeof raw?.title === 'string'
+      ? raw.title.replace(/[\r\n]+/g, ' ').slice(0, 48)
+      : DEFAULT_SETTINGS.eventConfig.title;
+
+  const candidateDate = typeof raw?.dateIso === 'string' ? raw.dateIso.trim() : '';
+  const safeFallback =
+    fallbackDateIso && isValidDateIso(fallbackDateIso)
+      ? fallbackDateIso.trim()
+      : getDefaultEventDateIso();
+
+  return {
+    title: rawTitle,
+    dateIso: isValidDateIso(candidateDate) ? candidateDate : safeFallback,
+    hh: clampInt(raw?.hh, 0, 23),
+    mm: clampInt(raw?.mm, 0, 59),
+  };
+}
+
+export function getEventDisplayTitle(
+  config: Pick<EventCountdownConfig, 'title'>
+): string {
+  const trimmed = typeof config.title === 'string' ? config.title.trim() : '';
+  return trimmed.length > 0 ? trimmed : 'Event';
+}
+
+export function resolveEventTargetTimestampMs(
+  config: EventCountdownConfig
+): number {
+  const clean = sanitizeEventConfig(config);
+  const [yearStr, monthStr, dayStr] = clean.dateIso.split('-');
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10);
+  const day = parseInt(dayStr, 10);
+  return new Date(year, month - 1, day, clean.hh, clean.mm, 0, 0).getTime();
+}
+
+export function computeMsUntilEvent(
+  now: Date,
+  config: EventCountdownConfig
+): number {
+  return Math.max(0, resolveEventTargetTimestampMs(config) - now.getTime());
+}
+
+export function decomposeEventCountdownMs(msTotal: number): EventCountdownParts {
+  const clamped = Math.max(
+    0,
+    Math.floor(Number.isFinite(msTotal) ? msTotal : 0)
+  );
+  if (clamped <= 0) {
+    return {
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      isReached: true,
+    };
+  }
+
+  const totalSeconds = Math.floor(clamped / 1000);
+  const seconds = totalSeconds % 60;
+  const rawTotalMinutes = Math.floor(clamped / 60_000);
+  const effectiveTotalMinutes = rawTotalMinutes === 0 ? 1 : rawTotalMinutes;
+  const minutes = effectiveTotalMinutes % 60;
+  const totalHours = Math.floor(effectiveTotalMinutes / 60);
+  const hours = totalHours % 24;
+  const days = Math.floor(totalHours / 24);
+
+  return {
+    days,
+    hours,
+    minutes,
+    seconds,
+    isReached: false,
+  };
+}
+
+export function formatEventCountdownDisplay(msTotal: number): string {
+  const parts = decomposeEventCountdownMs(msTotal);
+  return `${padDigits(parts.days, 2)}:${padDigits(parts.hours, 2)}:${padDigits(parts.minutes, 2)}`;
+}
+
+export function formatEventCountdownBrief(msTotal: number): string {
+  const parts = decomposeEventCountdownMs(msTotal);
+  if (parts.isReached) {
+    return 'Event reached';
+  }
+  return `${parts.days}d ${padDigits(parts.hours, 2)}h ${padDigits(parts.minutes, 2)}m`;
+}
+
+export function formatEventTargetLabel(config: EventCountdownConfig): string {
+  const clean = sanitizeEventConfig(config);
+  const [yearStr, monthStr, dayStr] = clean.dateIso.split('-');
+  const datePart = `${dayStr}/${monthStr}/${yearStr}`;
+  if (clean.hh > 0 || clean.mm > 0) {
+    return `${datePart} ${padDigits(clean.hh)}:${padDigits(clean.mm)}`;
+  }
+  return datePart;
+}
+
 export function sanitizeIntervalConfig(raw: Partial<IntervalConfig>): IntervalConfig {
   const workClean = sanitizeCountdownTarget(raw.work ?? DEFAULT_SETTINGS.intervalConfig.work);
   const restClean = sanitizeCountdownTarget(raw.rest ?? DEFAULT_SETTINGS.intervalConfig.rest);
@@ -695,9 +853,12 @@ export function getFontDefinition(fontId: FontOptionId): FontDefinition {
 
 export function estimateDisplayWidthEm(
   visible: VisibleFields,
-  fontId: FontOptionId
+  fontId: FontOptionId,
+  customSample?: string
 ): number {
-  const sample = buildDisplayString({ hh: 88, mm: 88, ss: 88, ms: 888 }, visible);
+  const sample =
+    customSample ??
+    buildDisplayString({ hh: 88, mm: 88, ss: 88, ms: 888 }, visible);
   const font = getFontDefinition(fontId);
   const colonCount = (sample.match(/:/g) ?? []).length;
   const digitCount = sample.length - colonCount;
@@ -712,6 +873,7 @@ export function isTimerClockMode(mode: ClockMode): boolean {
   return (
     mode === ClockMode.Stopwatch ||
     mode === ClockMode.Countdown ||
+    mode === ClockMode.EventCountdown ||
     mode === ClockMode.TimeUntil ||
     mode === ClockMode.Interval ||
     mode === ClockMode.Jujitsu ||

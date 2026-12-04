@@ -17,26 +17,35 @@ import {
   advanceIntervalPhase,
   buildDisplayString,
   computeMsUntilAlarm,
+  computeMsUntilEvent,
   computeMsUntilTargetTime,
   countdownTargetToMs,
   createInitialFocusState,
   createInitialIntervalState,
   createInitialJujitsuState,
   decomposeDurationMs,
+  decomposeEventCountdownMs,
   estimateDisplayWidthEm,
   evaluateAlarmClockTick,
   evaluateClockTap,
   formatAlarmTimeLabel,
   formatCalendarDateDdMmYyyy,
   formatDurationMs,
+  formatEventCountdownBrief,
+  formatEventCountdownDisplay,
+  formatEventTargetLabel,
   formatLiveClockDate,
   formatRemainingTimeBrief,
   formatSessionElapsedHhMmSs,
   formatTimeUntilLabel,
+  getDefaultEventDateIso,
+  getEventDisplayTitle,
+  isValidDateIso,
   resolveNextTargetTimestampMs,
   resolveSettingsThemeVars,
   sanitizeAlarmClockConfig,
   sanitizeCountdownTarget,
+  sanitizeEventConfig,
   sanitizeFocusConfig,
   sanitizeIntervalConfig,
   sanitizeJujitsuConfig,
@@ -242,6 +251,7 @@ test('evaluateClockTap starts/stops on single click and resets on double click f
   const timerModes = [
     ClockMode.Stopwatch,
     ClockMode.Countdown,
+    ClockMode.EventCountdown,
     ClockMode.TimeUntil,
     ClockMode.Interval,
     ClockMode.Jujitsu,
@@ -848,10 +858,84 @@ test('resolveSettingsThemeVars adapts Settings accent and scrollbar colors to ev
   assert.equal(redLed.surfaceBg, '#100809');
 });
 
+test('EventCountdown mode formats Days:Hours:Minutes, preserves custom title, and handles sub-minute & reached states', () => {
+  assert.equal(ClockMode.EventCountdown, 'event');
 
+  // Default upcoming January 7 rolls to next year once Jan 7 has passed
+  assert.equal(
+    getDefaultEventDateIso(new Date(2026, 0, 5, 12, 0, 0)),
+    '2026-01-07'
+  );
+  assert.equal(
+    getDefaultEventDateIso(new Date(2026, 11, 4, 1, 50, 0)),
+    '2027-01-07'
+  );
 
+  assert.equal(isValidDateIso('2027-01-07'), true);
+  assert.equal(isValidDateIso('2027-02-29'), false);
+  assert.equal(isValidDateIso('invalid-date'), false);
 
+  // Preserves spaces while typing multi-word event titles, falls back cleanly when blank
+  const withSpaces = sanitizeEventConfig({
+    title: '7 de Janeiro ',
+    dateIso: '2027-01-07',
+    hh: 9,
+    mm: 30,
+  });
+  assert.equal(withSpaces.title, '7 de Janeiro ');
+  assert.equal(getEventDisplayTitle(withSpaces), '7 de Janeiro');
+  assert.equal(formatEventTargetLabel(withSpaces), '07/01/2027 09:30');
 
+  const midnightEvent = sanitizeEventConfig({
+    title: '   ',
+    dateIso: '2027-01-07',
+    hh: 0,
+    mm: 0,
+  });
+  assert.equal(getEventDisplayTitle(midnightEvent), 'Event');
+  assert.equal(formatEventTargetLabel(midnightEvent), '07/01/2027');
 
+  // Exact Days:Hours:Minutes decomposition (33 days, 22 hours, 11 minutes)
+  const now = new Date(2026, 11, 4, 1, 49, 0, 0);
+  const jan7Midnight = sanitizeEventConfig({
+    title: '7 de Janeiro',
+    dateIso: '2027-01-07',
+    hh: 0,
+    mm: 0,
+  });
+  const msUntilJan7 = computeMsUntilEvent(now, jan7Midnight);
+  const parts = decomposeEventCountdownMs(msUntilJan7);
+  assert.deepEqual(parts, {
+    days: 33,
+    hours: 22,
+    minutes: 11,
+    seconds: 0,
+    isReached: false,
+  });
+  assert.equal(formatEventCountdownDisplay(msUntilJan7), '33:22:11');
+  assert.equal(formatEventCountdownBrief(msUntilJan7), '33d 22h 11m');
 
+  // 3-digit day count (125 days, 4 hours, 5 minutes) scales cleanly
+  const ms125Days = ((125 * 24 + 4) * 60 + 5) * 60_000;
+  assert.equal(formatEventCountdownDisplay(ms125Days), '125:04:05');
+  const w2 = estimateDisplayWidthEm(
+    DEFAULT_SETTINGS.visibleFields,
+    FontOptionId.Timex7Seg,
+    '88:88:88'
+  );
+  const w3 = estimateDisplayWidthEm(
+    DEFAULT_SETTINGS.visibleFields,
+    FontOptionId.Timex7Seg,
+    '888:88:88'
+  );
+  assert.ok(w3 > w2);
 
+  // Sub-minute positive remaining (< 60s) shows 00:00:01 until 0ms is reached
+  assert.equal(formatEventCountdownDisplay(35_000), '00:00:01');
+  assert.equal(decomposeEventCountdownMs(35_000).isReached, false);
+
+  // Reached (0ms) shows 00:00:00 and isReached: true
+  assert.equal(formatEventCountdownDisplay(0), '00:00:00');
+  assert.equal(decomposeEventCountdownMs(0).isReached, true);
+  assert.equal(formatEventCountdownBrief(0), 'Event reached');
+});

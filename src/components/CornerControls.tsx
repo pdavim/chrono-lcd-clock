@@ -29,6 +29,7 @@ import { formatCompactDuration } from '../utils/presets';
 import {
   ClockMode,
   JujitsuConfig,
+  isTimerClockMode,
   shouldShowJujitsuQuickStart,
 } from '../utils/time';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -168,13 +169,7 @@ export function CornerControls({
   const baseCornerBtn =
     'fixed z-20 min-h-[48px] min-w-[48px] p-3.5 rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 hover:bg-current/10 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current';
 
-  const isTimerMode =
-    mode === ClockMode.Stopwatch ||
-    mode === ClockMode.Countdown ||
-    mode === ClockMode.TimeUntil ||
-    mode === ClockMode.Interval ||
-    mode === ClockMode.Jujitsu ||
-    mode === ClockMode.FocusSession;
+  const isTimerMode = isTimerClockMode(mode);
 
   const showBattery = shouldRenderBatteryIndicator({
     batterySupported: battery.supported,

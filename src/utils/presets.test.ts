@@ -299,8 +299,54 @@ test('getOrderedPresetModes places active user timer mode first and filters gall
   }
 });
 
+test('createTimerPreset saves, matches, prioritizes, and sanitizes EventCountdown presets', () => {
+  const eventOrder = getOrderedPresetModes(ClockMode.EventCountdown);
+  assert.equal(eventOrder[0], ClockMode.EventCountdown);
 
+  const evtRes = createTimerPreset({
+    id: 'evt-jan7',
+    name: 'Evento de Janeiro',
+    category: PresetCategory.General,
+    mode: ClockMode.EventCountdown,
+    countdownTarget: DEFAULT_SETTINGS.countdownTarget,
+    intervalConfig: DEFAULT_SETTINGS.intervalConfig,
+    eventConfig: {
+      title: '7 de Janeiro',
+      dateIso: '2027-01-07',
+      hh: 9,
+      mm: 30,
+    },
+  });
 
+  assert.equal(evtRes.ok, true);
+  if (evtRes.ok) {
+    assert.equal(evtRes.preset.category, PresetCategory.General);
+    assert.equal(evtRes.preset.mode, ClockMode.EventCountdown);
+    assert.equal(
+      formatPresetSummary(evtRes.preset),
+      '7 de Janeiro · 07/01/2027 09:30'
+    );
+    assert.equal(
+      isPresetMatchingSettings(evtRes.preset, {
+        ...DEFAULT_SETTINGS,
+        mode: ClockMode.EventCountdown,
+        eventConfig: {
+          title: '7 de Janeiro',
+          dateIso: '2027-01-07',
+          hh: 9,
+          mm: 30,
+        },
+      }),
+      true
+    );
 
+    const card = formatPresetCardDisplay(evtRes.preset);
+    assert.match(card.primaryDigits, /^\d{2,}:\d{2}:\d{2}$/);
+    assert.equal(card.secondarySpec, '7 de Janeiro · 07/01/2027 09:30');
 
-
+    const sanitized = sanitizePresetsList([evtRes.preset]);
+    assert.equal(sanitized.length, 1);
+    assert.equal(sanitized[0].mode, ClockMode.EventCountdown);
+    assert.equal(sanitized[0].eventConfig?.title, '7 de Janeiro');
+  }
+});

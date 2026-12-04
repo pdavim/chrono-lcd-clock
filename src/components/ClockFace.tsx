@@ -2,6 +2,7 @@ import React from 'react';
 import {
   AlarmClockConfig,
   ClockMode,
+  EventCountdownConfig,
   FocusPhase,
   FocusState,
   IntervalPhase,
@@ -12,7 +13,9 @@ import {
   TimeUntilTarget,
   formatAlarmTimeLabel,
   formatDurationMs,
+  formatEventTargetLabel,
   formatTimeUntilLabel,
+  getEventDisplayTitle,
 } from '../utils/time';
 
 export interface BgFlashEvent {
@@ -34,6 +37,8 @@ interface ClockFaceProps {
   jujitsuState: JujitsuState;
   focusState: FocusState;
   alarmClock: AlarmClockConfig;
+  eventConfig: EventCountdownConfig;
+  isEventReached: boolean;
   timeUntilTarget: TimeUntilTarget;
   isTimeUntilTomorrow: boolean;
   isAlarmBlinking: boolean;
@@ -61,6 +66,8 @@ export function ClockFace({
   jujitsuState,
   focusState,
   alarmClock,
+  eventConfig,
+  isEventReached,
   timeUntilTarget,
   isTimeUntilTomorrow,
   isAlarmBlinking,
@@ -302,6 +309,33 @@ export function ClockFace({
       );
     }
 
+    if (mode === ClockMode.EventCountdown) {
+      const eventTitle = getEventDisplayTitle(eventConfig);
+      const targetLabel = formatEventTargetLabel(eventConfig);
+      const reached = isAlarmBlinking || isEventReached;
+
+      return (
+        <div
+          data-testid="event-countdown-status"
+          aria-live={reached ? 'assertive' : 'polite'}
+          className="mb-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 max-w-[92vw] text-center text-base sm:text-xl md:text-2xl font-semibold tracking-wider opacity-95 tabular-nums select-none"
+        >
+          <span
+            data-testid="event-countdown-title"
+            className="truncate max-w-[78vw] sm:max-w-[56vw]"
+          >
+            {eventTitle}
+          </span>
+          <span aria-hidden="true" className="opacity-45">
+            ·
+          </span>
+          <span className="font-normal opacity-80 whitespace-nowrap">
+            {reached ? `Event Reached · ${targetLabel}` : targetLabel}
+          </span>
+        </div>
+      );
+    }
+
     if (mode === ClockMode.TimeUntil) {
       if (isAlarmBlinking) {
         return (
@@ -400,7 +434,9 @@ export function ClockFace({
 
         <div
           key={phaseFlashKey}
-          className={phaseFlashKey > 0 ? 'animate-phase-flash' : undefined}
+          className={`flex flex-col items-center ${
+            phaseFlashKey > 0 ? 'animate-phase-flash' : ''
+          }`}
         >
           <div
             id="display"
@@ -414,6 +450,18 @@ export function ClockFace({
           >
             {initialText}
           </div>
+
+          {mode === ClockMode.EventCountdown && (
+            <div
+              data-testid="event-unit-labels"
+              aria-hidden="true"
+              className="mt-3 grid w-full grid-cols-3 text-center text-xs sm:text-sm md:text-base font-semibold tracking-wider opacity-75 select-none"
+            >
+              <span>Days</span>
+              <span>Hours</span>
+              <span>Minutes</span>
+            </div>
+          )}
         </div>
 
         {(showDate || showSessionElapsed) && (

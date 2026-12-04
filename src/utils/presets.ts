@@ -3,17 +3,24 @@ import {
   ClockMode,
   ClockSettings,
   CountdownTarget,
+  EventCountdownConfig,
   FocusConfig,
   IntervalConfig,
   JujitsuConfig,
   JujitsuSoundId,
   TimeUntilTarget,
+  computeMsUntilEvent,
   countdownTargetToMs,
   formatAlarmTimeLabel,
+  formatEventCountdownDisplay,
+  formatEventTargetLabel,
   formatTimeUntilLabel,
+  getDefaultEventDateIso,
+  getEventDisplayTitle,
   padDigits,
   sanitizeAlarmClockConfig,
   sanitizeCountdownTarget,
+  sanitizeEventConfig,
   sanitizeFocusConfig,
   sanitizeIntervalConfig,
   sanitizeJujitsuConfig,
@@ -41,6 +48,7 @@ export const PRESET_CATEGORY_OPTIONS: readonly {
 
 export type PresetClockMode =
   | ClockMode.Countdown
+  | ClockMode.EventCountdown
   | ClockMode.TimeUntil
   | ClockMode.Interval
   | ClockMode.Jujitsu
@@ -55,6 +63,11 @@ export interface PresetModeOption {
 
 export const PRESET_MODE_OPTIONS: readonly PresetModeOption[] = [
   { mode: ClockMode.Countdown, label: 'Countdown', shortLabel: 'Countdown' },
+  {
+    mode: ClockMode.EventCountdown,
+    label: 'Event Countdown',
+    shortLabel: 'Event',
+  },
   { mode: ClockMode.Jujitsu, label: 'Jujitsu', shortLabel: 'Jujitsu' },
   { mode: ClockMode.Interval, label: 'Interval', shortLabel: 'Interval' },
   { mode: ClockMode.FocusSession, label: 'Focus Session', shortLabel: 'Focus' },
@@ -68,6 +81,7 @@ export interface SavedTimerPreset {
   category: PresetCategory;
   mode: PresetClockMode;
   countdownTarget?: CountdownTarget;
+  eventConfig?: EventCountdownConfig;
   timeUntilTarget?: TimeUntilTarget;
   intervalConfig?: IntervalConfig;
   jujitsuConfig?: JujitsuConfig;
@@ -188,6 +202,30 @@ export const DEFAULT_TIMER_PRESETS: readonly SavedTimerPreset[] = [
     mode: ClockMode.AlarmClock,
     alarmTime: { hh: 6, mm: 15, ss: 0 },
   },
+  {
+    id: 'preset-event-jan7',
+    name: '7 de Janeiro',
+    category: PresetCategory.Work,
+    mode: ClockMode.EventCountdown,
+    eventConfig: {
+      title: '7 de Janeiro',
+      dateIso: getDefaultEventDateIso(),
+      hh: 0,
+      mm: 0,
+    },
+  },
+  {
+    id: 'preset-event-tournament',
+    name: 'Championship Day',
+    category: PresetCategory.Exercise,
+    mode: ClockMode.EventCountdown,
+    eventConfig: {
+      title: 'Championship',
+      dateIso: `${new Date().getFullYear() + 1}-05-15`,
+      hh: 9,
+      mm: 0,
+    },
+  },
 ];
 
 export function isPresetClockMode(mode: ClockMode): mode is PresetClockMode {
@@ -242,6 +280,15 @@ export function formatPresetCardDisplay(
     return {
       primaryDigits: formatCompactDuration(preset.countdownTarget),
       secondarySpec: 'Single countdown',
+      categoryLabel,
+    };
+  }
+  if (preset.mode === ClockMode.EventCountdown && preset.eventConfig) {
+    const clean = sanitizeEventConfig(preset.eventConfig);
+    const remainingMs = computeMsUntilEvent(new Date(), clean);
+    return {
+      primaryDigits: formatEventCountdownDisplay(remainingMs),
+      secondarySpec: `${getEventDisplayTitle(clean)} · ${formatEventTargetLabel(clean)}`,
       categoryLabel,
     };
   }
@@ -377,6 +424,10 @@ export function formatPresetSummary(preset: SavedTimerPreset): string {
   if (preset.mode === ClockMode.Countdown && preset.countdownTarget) {
     return `Countdown · ${formatCompactDuration(preset.countdownTarget)}`;
   }
+  if (preset.mode === ClockMode.EventCountdown && preset.eventConfig) {
+    const clean = sanitizeEventConfig(preset.eventConfig);
+    return `${getEventDisplayTitle(clean)} · ${formatEventTargetLabel(clean)}`;
+  }
   if (preset.mode === ClockMode.TimeUntil && preset.timeUntilTarget) {
     return `Time Until · ${formatTimeUntilLabel(preset.timeUntilTarget)}`;
   }
@@ -408,6 +459,7 @@ export function createTimerPreset(params: {
   category?: PresetCategory;
   mode: ClockMode;
   countdownTarget: CountdownTarget;
+  eventConfig?: EventCountdownConfig;
   timeUntilTarget?: TimeUntilTarget;
   intervalConfig: IntervalConfig;
   jujitsuConfig?: JujitsuConfig;
@@ -421,6 +473,7 @@ export function createTimerPreset(params: {
 
   if (
     params.mode !== ClockMode.Countdown &&
+    params.mode !== ClockMode.EventCountdown &&
     params.mode !== ClockMode.TimeUntil &&
     params.mode !== ClockMode.Interval &&
     params.mode !== ClockMode.Jujitsu &&
@@ -430,7 +483,7 @@ export function createTimerPreset(params: {
     return {
       ok: false,
       error:
-        'Switch to Countdown, Time Until, Interval, Jujitsu, Focus Session, or Alarm Clock mode to save a preset.',
+        'Switch to Countdown, Event Countdown, Time Until, Interval, Jujitsu, Focus Session, or Alarm Clock mode to save a preset.',
     };
   }
 
@@ -458,6 +511,25 @@ export function createTimerPreset(params: {
         category: resolvedCategory,
         mode: ClockMode.Countdown,
         countdownTarget: cleanTarget,
+      },
+    };
+  }
+
+  if (params.mode === ClockMode.EventCountdown) {
+    const baseClean = sanitizeEventConfig(params.eventConfig);
+    const resolvedTitle =
+      baseClean.title.trim().length > 0 ? baseClean.title.trim() : safeName;
+    return {
+      ok: true,
+      preset: {
+        id: presetId,
+        name: safeName,
+        category: resolvedCategory,
+        mode: ClockMode.EventCountdown,
+        eventConfig: {
+          ...baseClean,
+          title: resolvedTitle,
+        },
       },
     };
   }
@@ -559,6 +631,17 @@ export function isPresetMatchingSettings(
     return targetsEqual(preset.countdownTarget, settings.countdownTarget);
   }
 
+  if (preset.mode === ClockMode.EventCountdown && preset.eventConfig) {
+    const cleanPreset = sanitizeEventConfig(preset.eventConfig);
+    const cleanCurrent = sanitizeEventConfig(settings.eventConfig);
+    return (
+      getEventDisplayTitle(cleanPreset) === getEventDisplayTitle(cleanCurrent) &&
+      cleanPreset.dateIso === cleanCurrent.dateIso &&
+      cleanPreset.hh === cleanCurrent.hh &&
+      cleanPreset.mm === cleanCurrent.mm
+    );
+  }
+
   if (preset.mode === ClockMode.TimeUntil && preset.timeUntilTarget) {
     return targetsEqual(preset.timeUntilTarget, settings.timeUntilTarget);
   }
@@ -642,6 +725,21 @@ export function sanitizePresetsList(raw: unknown): SavedTimerPreset[] {
           countdownTarget: cleanTarget,
         });
       }
+    } else if (rec.mode === ClockMode.EventCountdown && rec.eventConfig) {
+      const cleanEvent = sanitizeEventConfig(rec.eventConfig);
+      valid.push({
+        id: rec.id,
+        name: trimmed.slice(0, 36),
+        category,
+        mode: ClockMode.EventCountdown,
+        eventConfig: {
+          ...cleanEvent,
+          title:
+            cleanEvent.title.trim().length > 0
+              ? cleanEvent.title.trim()
+              : trimmed.slice(0, 48),
+        },
+      });
     } else if (rec.mode === ClockMode.TimeUntil && rec.timeUntilTarget) {
       valid.push({
         id: rec.id,

@@ -42,6 +42,7 @@ import {
   ClockMode,
   ClockSettings,
   CountdownTarget,
+  EventCountdownConfig,
   FONT_OPTIONS,
   FocusState,
   FontOptionId,
@@ -51,11 +52,15 @@ import {
   TimeFieldKey,
   TimeUntilTarget,
   computeMsUntilAlarm,
+  computeMsUntilEvent,
   computeMsUntilTargetTime,
   countActiveFields,
   formatDurationMs,
+  formatEventCountdownBrief,
+  formatEventTargetLabel,
   formatRemainingTimeBrief,
   formatTimeUntilLabel,
+  getEventDisplayTitle,
   isTimerClockMode,
   resolveNextTargetTimestampMs,
 } from '../utils/time';
@@ -171,6 +176,7 @@ interface SettingsDrawerProps {
   onToggleAutoFullscreenWebApp: () => void;
   onEnterFullscreenNow: () => void;
   onChangeCountdownTarget: (target: CountdownTarget) => void;
+  onChangeEventConfig: (patch: Partial<EventCountdownConfig>) => void;
   onChangeTimeUntilTarget: (target: TimeUntilTarget) => void;
   onChangeIntervalWork: (work: CountdownTarget) => void;
   onChangeIntervalRest: (rest: CountdownTarget) => void;
@@ -249,6 +255,7 @@ export function SettingsDrawer({
   onToggleAutoFullscreenWebApp,
   onEnterFullscreenNow,
   onChangeCountdownTarget,
+  onChangeEventConfig,
   onChangeTimeUntilTarget,
   onChangeIntervalWork,
   onChangeIntervalRest,
@@ -306,7 +313,8 @@ export function SettingsDrawer({
     if (
       !isOpen ||
       activeTab !== 'timer' ||
-      (settings.mode !== ClockMode.TimeUntil &&
+      (settings.mode !== ClockMode.EventCountdown &&
+        settings.mode !== ClockMode.TimeUntil &&
         settings.mode !== ClockMode.AlarmClock)
     ) {
       return undefined;
@@ -325,6 +333,10 @@ export function SettingsDrawer({
 
   const nextAlarmBrief = formatRemainingTimeBrief(
     computeMsUntilAlarm(previewNowDate, settings.alarmClock)
+  );
+  const eventPreviewRemainingMs = computeMsUntilEvent(
+    previewNowDate,
+    settings.eventConfig
   );
   const timeUntilResolution = resolveNextTargetTimestampMs(
     previewNowDate,
@@ -453,6 +465,9 @@ export function SettingsDrawer({
                   >
                     <option value={ClockMode.Stopwatch}>Stopwatch</option>
                     <option value={ClockMode.Countdown}>Countdown</option>
+                    <option value={ClockMode.EventCountdown}>
+                      Event Countdown
+                    </option>
                     <option value={ClockMode.TimeUntil}>Time Until</option>
                     <option value={ClockMode.Interval}>Interval Training</option>
                     <option value={ClockMode.Jujitsu}>Jujitsu</option>
@@ -482,6 +497,132 @@ export function SettingsDrawer({
                       value={settings.countdownTarget}
                       onChange={onChangeCountdownTarget}
                     />
+                  </div>
+                )}
+
+                {/* Event Countdown (Days : Hours : Minutes + Custom Title) Setup */}
+                {settings.mode === ClockMode.EventCountdown && (
+                  <div
+                    data-testid="event-settings-group"
+                    className="flex flex-col gap-3.5 border-t border-white/8 pt-3.5"
+                  >
+                    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                      <label
+                        htmlFor="event-title-input"
+                        className="text-xs font-medium text-slate-300 whitespace-nowrap shrink-0"
+                      >
+                        Event Title
+                      </label>
+                      <input
+                        id="event-title-input"
+                        type="text"
+                        maxLength={48}
+                        placeholder="e.g. 7 de Janeiro, Trip, Launch..."
+                        value={settings.eventConfig.title}
+                        onChange={(e) =>
+                          onChangeEventConfig({ title: e.target.value })
+                        }
+                        className="h-11 w-full sm:w-56 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-white placeholder:text-slate-500 settings-focus-ring"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <label
+                        htmlFor="event-date-input"
+                        className="text-xs font-medium text-slate-300 whitespace-nowrap shrink-0"
+                      >
+                        Event Date
+                      </label>
+                      <input
+                        id="event-date-input"
+                        type="date"
+                        value={settings.eventConfig.dateIso}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            onChangeEventConfig({ dateIso: e.target.value });
+                          }
+                        }}
+                        className="dark-date-input h-11 w-48 sm:w-56 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-semibold text-white settings-focus-ring"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-xs font-medium text-slate-300 whitespace-nowrap">
+                          Event Hour
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          24h time on event day (00:00 = midnight)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 text-slate-200 shrink-0">
+                        <input
+                          id="event-hh"
+                          aria-label="Event hour"
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={settings.eventConfig.hh}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => {
+                            const parsed =
+                              e.target.value === ''
+                                ? 0
+                                : parseInt(e.target.value, 10);
+                            onChangeEventConfig({
+                              hh: Number.isNaN(parsed) ? 0 : parsed,
+                            });
+                          }}
+                          className="clean-num-input h-11 w-12 rounded-xl border border-slate-700 bg-slate-800/90 px-1.5 text-center text-xs font-semibold text-white tabular-nums settings-focus-ring"
+                        />
+                        <span
+                          className="text-xs font-bold text-slate-500"
+                          aria-hidden="true"
+                        >
+                          :
+                        </span>
+                        <input
+                          id="event-mm"
+                          aria-label="Event minutes"
+                          type="number"
+                          min={0}
+                          max={59}
+                          value={settings.eventConfig.mm}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => {
+                            const parsed =
+                              e.target.value === ''
+                                ? 0
+                                : parseInt(e.target.value, 10);
+                            onChangeEventConfig({
+                              mm: Number.isNaN(parsed) ? 0 : parsed,
+                            });
+                          }}
+                          className="clean-num-input h-11 w-12 rounded-xl border border-slate-700 bg-slate-800/90 px-1.5 text-center text-xs font-semibold text-white tabular-nums settings-focus-ring"
+                        />
+                      </div>
+                    </div>
+
+                    <div
+                      data-testid="event-countdown-preview"
+                      className="flex items-center justify-between gap-3 border-t border-white/8 pt-3"
+                    >
+                      <div className="flex flex-col min-w-0">
+                        <span className="truncate text-xs font-medium text-slate-200 tabular-nums">
+                          {getEventDisplayTitle(settings.eventConfig)} ·{' '}
+                          {formatEventTargetLabel(settings.eventConfig)}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          Displays Days : Hours : Minutes live
+                        </span>
+                      </div>
+                      <span
+                        data-testid="event-countdown-preview-remaining"
+                        className="font-mono text-xs font-semibold settings-accent-text tabular-nums whitespace-nowrap shrink-0"
+                      >
+                        {formatEventCountdownBrief(eventPreviewRemainingMs)}
+                      </span>
+                    </div>
                   </div>
                 )}
 
@@ -1000,7 +1141,9 @@ export function SettingsDrawer({
                         Show Fields
                       </span>
                       <span className="text-[11px] text-slate-400">
-                        Milliseconds (MS) off by default
+                        {settings.mode === ClockMode.EventCountdown
+                          ? 'Event mode displays Days : Hours : Minutes'
+                          : 'Milliseconds (MS) off by default'}
                       </span>
                     </div>
                     <div

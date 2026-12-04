@@ -40,6 +40,8 @@ function getModeShortLabel(mode: ClockMode): string {
       return 'Stopwatch';
     case ClockMode.Countdown:
       return 'Countdown';
+    case ClockMode.EventCountdown:
+      return 'Event';
     case ClockMode.TimeUntil:
       return 'Time Until';
     case ClockMode.Interval:

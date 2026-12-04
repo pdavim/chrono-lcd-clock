@@ -42,11 +42,11 @@ export function AboutSettingsPanel({
         <p className="text-xs leading-relaxed text-slate-300">
           Precision full-screen digital chronometer inspired by 1980s quartz
           sport instruments. Built mobile- and tablet-first for workouts,
-          Jujitsu &amp; Kumite rounds, Pomodoro focus blocks, studio timekeeping,
-          and bedside wake alarms.
+          Jujitsu &amp; Kumite rounds, Pomodoro focus blocks, event countdowns,
+          studio timekeeping, and bedside wake alarms.
         </p>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-xs text-slate-400">
-          <span>8 Clock Modes</span>
+          <span>9 Clock Modes</span>
           <span aria-hidden="true">·</span>
           <span>Offline WebApp Ready</span>
           <span aria-hidden="true">·</span>

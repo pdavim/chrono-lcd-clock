@@ -56,6 +56,7 @@ import {
   CountdownTarget,
   DEFAULT_SETTINGS,
   DOUBLE_TAP_THRESHOLD_MS,
+  EventCountdownConfig,
   FocusPhase,
   FocusState,
   FontOptionId,
@@ -67,23 +68,28 @@ import {
   LiveClockTimezone,
   TimeFieldKey,
   TimeUntilTarget,
+  computeMsUntilEvent,
   countdownTargetToMs,
   createInitialFocusState,
   createInitialIntervalState,
   createInitialJujitsuState,
+  decomposeEventCountdownMs,
   estimateDisplayWidthEm,
   evaluateAlarmClockTick,
   evaluateClockTap,
   formatCalendarDateDdMmYyyy,
   formatDurationMs,
+  formatEventCountdownDisplay,
   formatLiveClockDate,
   formatSessionElapsedHhMmSs,
   getFontDefinition,
   isTimerClockMode,
+  resolveEventTargetTimestampMs,
   resolveNextTargetTimestampMs,
   resolveSettingsThemeVars,
   sanitizeAlarmClockConfig,
   sanitizeCountdownTarget,
+  sanitizeEventConfig,
   sanitizeFocusConfig,
   sanitizeIntervalConfig,
   sanitizeJujitsuConfig,
@@ -172,6 +178,9 @@ function loadSavedSettings(): ClockSettings {
       countdownTarget: sanitizeCountdownTarget(
         parsed.countdownTarget ?? DEFAULT_SETTINGS.countdownTarget
       ),
+      eventConfig: sanitizeEventConfig(
+        parsed.eventConfig ?? DEFAULT_SETTINGS.eventConfig
+      ),
       timeUntilTarget: sanitizeTimeUntilTarget(
         parsed.timeUntilTarget ?? DEFAULT_SETTINGS.timeUntilTarget
       ),
@@ -257,7 +266,13 @@ export default function App() {
     loadSavedPresets()
   );
   const [isRunning, setIsRunning] = useState<boolean>(
-    () => settings.mode === ClockMode.TimeUntil
+    () =>
+      settings.mode === ClockMode.TimeUntil ||
+      (settings.mode === ClockMode.EventCountdown &&
+        computeMsUntilEvent(new Date(), settings.eventConfig) > 0)
+  );
+  const [isEventReached, setIsEventReached] = useState<boolean>(
+    () => computeMsUntilEvent(new Date(), settings.eventConfig) <= 0
   );
   const [isTimeUntilTomorrow, setIsTimeUntilTomorrow] = useState<boolean>(
     () =>
@@ -343,6 +358,21 @@ export default function App() {
     countdownTargetToMs(settings.countdownTarget)
   );
   const countdownEndTimestampRef = useRef<number>(0);
+
+  const initialEventTargetMs = resolveEventTargetTimestampMs(
+    settings.eventConfig
+  );
+  const eventTargetEpochMsRef = useRef<number>(initialEventTargetMs);
+  const eventRemainingRef = useRef<number>(
+    Math.max(0, initialEventTargetMs - Date.now())
+  );
+  const eventLastDayDigitsRef = useRef<number>(
+    String(decomposeEventCountdownMs(eventRemainingRef.current).days).length
+  );
+  const [eventDayDigitsKey, setEventDayDigitsKey] = useState<number>(
+    () =>
+      String(decomposeEventCountdownMs(eventRemainingRef.current).days).length
+  );
 
   const initialTimeUntil = resolveNextTargetTimestampMs(
     new Date(),
@@ -547,9 +577,24 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     const fontDef = getFontDefinition(settings.fontId);
+    const eventDays =
+      settings.mode === ClockMode.EventCountdown
+        ? decomposeEventCountdownMs(
+            computeMsUntilEvent(new Date(), settings.eventConfig)
+          ).days
+        : 0;
+    const customWidthSample =
+      settings.mode === ClockMode.EventCountdown
+        ? eventDays >= 1000
+          ? '8888:88:88'
+          : eventDays >= 100
+            ? '888:88:88'
+            : '88:88:88'
+        : undefined;
     const widthEm = estimateDisplayWidthEm(
       settings.visibleFields,
-      settings.fontId
+      settings.fontId,
+      customWidthSample
     );
     const settingsTheme = resolveSettingsThemeVars(
       scheduledTheme.activeClockColor,
@@ -576,6 +621,9 @@ export default function App() {
   }, [
     scheduledTheme.activeClockColor,
     scheduledTheme.activeBgColor,
+    settings.mode,
+    settings.eventConfig,
+    eventDayDigitsKey,
     settings.fontId,
     settings.clockSizeVw,
     settings.visibleFields,
@@ -609,6 +657,9 @@ export default function App() {
           currentSettings.visibleFields
         );
       }
+      if (currentSettings.mode === ClockMode.EventCountdown) {
+        return formatEventCountdownDisplay(eventRemainingRef.current);
+      }
       if (currentSettings.mode === ClockMode.TimeUntil) {
         return formatDurationMs(
           timeUntilRemainingRef.current,
@@ -641,6 +692,12 @@ export default function App() {
     []
   );
 
+  const paintDisplayText = useCallback((nextText: string) => {
+    if (displayRef.current && displayRef.current.textContent !== nextText) {
+      displayRef.current.textContent = nextText;
+    }
+  }, []);
+
   const syncDomDisplay = useCallback(
     (
       nextSettings = settingsRef.current,
@@ -648,16 +705,11 @@ export default function App() {
       nextFocus = focusStateRef.current,
       nextJujitsu = jujitsuStateRef.current
     ) => {
-      if (displayRef.current) {
-        displayRef.current.textContent = getStaticDisplayText(
-          nextSettings,
-          nextInterval,
-          nextFocus,
-          nextJujitsu
-        );
-      }
+      paintDisplayText(
+        getStaticDisplayText(nextSettings, nextInterval, nextFocus, nextJujitsu)
+      );
     },
-    [getStaticDisplayText]
+    [getStaticDisplayText, paintDisplayText]
   );
 
   // Refresh static text immediately whenever fields or mode/targets update while paused
@@ -871,13 +923,13 @@ export default function App() {
             ? settingsRef.current.liveClockTimezone
             : LiveClockTimezone.Local;
 
-        if (displayRef.current) {
-          displayRef.current.textContent = formatLiveClockDate(
+        paintDisplayText(
+          formatLiveClockDate(
             now,
             settingsRef.current.visibleFields,
             activeTz
-          );
-        }
+          )
+        );
 
         if (settingsRef.current.mode === ClockMode.LiveClock) {
           const sec =
@@ -912,12 +964,12 @@ export default function App() {
         if (!isRunningRef.current) return;
         const now = performance.now();
         stopwatchElapsedRef.current = now - stopwatchStartOriginRef.current;
-        if (displayRef.current) {
-          displayRef.current.textContent = formatDurationMs(
+        paintDisplayText(
+          formatDurationMs(
             stopwatchElapsedRef.current,
             settingsRef.current.visibleFields
-          );
-        }
+          )
+        );
         frameId = window.requestAnimationFrame(tickStopwatch);
       };
       frameId = window.requestAnimationFrame(tickStopwatch);
@@ -942,12 +994,9 @@ export default function App() {
               kind: 'complete',
             }));
           }
-          if (displayRef.current) {
-            displayRef.current.textContent = formatDurationMs(
-              0,
-              settingsRef.current.visibleFields
-            );
-          }
+          paintDisplayText(
+            formatDurationMs(0, settingsRef.current.visibleFields)
+          );
           playCompletionAlarm(
             settingsRef.current.alarmSoundEnabled,
             settingsRef.current.alarmSoundId,
@@ -958,15 +1007,62 @@ export default function App() {
         }
 
         countdownRemainingRef.current = remaining;
-        if (displayRef.current) {
-          displayRef.current.textContent = formatDurationMs(
-            remaining,
-            settingsRef.current.visibleFields
-          );
-        }
+        paintDisplayText(
+          formatDurationMs(remaining, settingsRef.current.visibleFields)
+        );
         frameId = window.requestAnimationFrame(tickCountdown);
       };
       frameId = window.requestAnimationFrame(tickCountdown);
+      return () => window.cancelAnimationFrame(frameId);
+    }
+
+    if (settings.mode === ClockMode.EventCountdown) {
+      const tickEventCountdown = () => {
+        if (!isRunningRef.current) return;
+        const remaining = eventTargetEpochMsRef.current - Date.now();
+
+        if (remaining <= 0) {
+          eventRemainingRef.current = 0;
+          isRunningRef.current = false;
+          setIsRunning(false);
+          setIsEventReached(true);
+          setIsAlarmBlinking(true);
+          setIsAutoDimmed(false);
+          setPhaseFlashKey((k) => k + 1);
+          if (settingsRef.current.visualFlashEnabled) {
+            setBgFlashEvent((prev) => ({
+              key: (prev?.key ?? 0) + 1,
+              kind: 'complete',
+            }));
+          }
+          paintDisplayText(formatEventCountdownDisplay(0));
+          playCompletionAlarm(
+            settingsRef.current.alarmSoundEnabled,
+            settingsRef.current.alarmSoundId,
+            settingsRef.current.gradualAlarmVolume
+          );
+          triggerVibration(settingsRef.current.vibrationEnabled, 'complete');
+          return;
+        }
+
+        eventRemainingRef.current = remaining;
+        const dayDigits = String(decomposeEventCountdownMs(remaining).days).length;
+        if (dayDigits !== eventLastDayDigitsRef.current) {
+          eventLastDayDigitsRef.current = dayDigits;
+          setEventDayDigitsKey(dayDigits);
+        }
+
+        const nowPerf = performance.now();
+        if (
+          !isSettingsOpenRef.current ||
+          nowPerf - lastModalPaintMsRef.current >= 250
+        ) {
+          lastModalPaintMsRef.current = nowPerf;
+          paintDisplayText(formatEventCountdownDisplay(remaining));
+        }
+        frameId = window.requestAnimationFrame(tickEventCountdown);
+      };
+      frameId = window.requestAnimationFrame(tickEventCountdown);
       return () => window.cancelAnimationFrame(frameId);
     }
 
@@ -988,12 +1084,9 @@ export default function App() {
               kind: 'complete',
             }));
           }
-          if (displayRef.current) {
-            displayRef.current.textContent = formatDurationMs(
-              0,
-              settingsRef.current.visibleFields
-            );
-          }
+          paintDisplayText(
+            formatDurationMs(0, settingsRef.current.visibleFields)
+          );
           playCompletionAlarm(
             settingsRef.current.alarmSoundEnabled,
             settingsRef.current.alarmSoundId,
@@ -1006,14 +1099,12 @@ export default function App() {
         timeUntilRemainingRef.current = remaining;
         const nowPerf = performance.now();
         if (
-          displayRef.current &&
-          (!isSettingsOpenRef.current ||
-            nowPerf - lastModalPaintMsRef.current >= 250)
+          !isSettingsOpenRef.current ||
+          nowPerf - lastModalPaintMsRef.current >= 250
         ) {
           lastModalPaintMsRef.current = nowPerf;
-          displayRef.current.textContent = formatDurationMs(
-            remaining,
-            settingsRef.current.visibleFields
+          paintDisplayText(
+            formatDurationMs(remaining, settingsRef.current.visibleFields)
           );
         }
         frameId = window.requestAnimationFrame(tickTimeUntil);
@@ -1039,12 +1130,12 @@ export default function App() {
 
         intervalStateRef.current = nextState;
 
-        if (displayRef.current) {
-          displayRef.current.textContent = formatDurationMs(
+        paintDisplayText(
+          formatDurationMs(
             nextState.remainingMs,
             settingsRef.current.visibleFields
-          );
-        }
+          )
+        );
 
         if (events.length > 0) {
           setIntervalState(nextState);
@@ -1105,12 +1196,12 @@ export default function App() {
 
         jujitsuStateRef.current = nextState;
 
-        if (displayRef.current) {
-          displayRef.current.textContent = formatDurationMs(
+        paintDisplayText(
+          formatDurationMs(
             nextState.remainingMs,
             settingsRef.current.visibleFields
-          );
-        }
+          )
+        );
 
         const totalSecCeil = Math.ceil(nextState.totalRemainingMs / 1000);
         if (
@@ -1234,12 +1325,12 @@ export default function App() {
 
         focusStateRef.current = nextState;
 
-        if (displayRef.current) {
-          displayRef.current.textContent = formatDurationMs(
+        paintDisplayText(
+          formatDurationMs(
             nextState.remainingMs,
             settingsRef.current.visibleFields
-          );
-        }
+          )
+        );
 
         if (events.length > 0) {
           setFocusState(nextState);
@@ -1341,6 +1432,20 @@ export default function App() {
               performance.now() + countdownRemainingRef.current;
             isRunningRef.current = true;
             setIsRunning(true);
+          }
+        } else if (currentMode === ClockMode.EventCountdown) {
+          const targetMs = resolveEventTargetTimestampMs(
+            settingsRef.current.eventConfig
+          );
+          const remaining = Math.max(0, targetMs - Date.now());
+          eventTargetEpochMsRef.current = targetMs;
+          eventRemainingRef.current = remaining;
+          setIsEventReached(remaining <= 0);
+          if (remaining > 0) {
+            isRunningRef.current = true;
+            setIsRunning(true);
+          } else {
+            syncDomDisplay(settingsRef.current);
           }
         } else if (currentMode === ClockMode.TimeUntil) {
           const now = new Date();
@@ -1448,6 +1553,24 @@ export default function App() {
           intervalStateRef.current,
           focusStateRef.current
         );
+      } else if (currentSettings.mode === ClockMode.EventCountdown) {
+        const targetMs = resolveEventTargetTimestampMs(
+          currentSettings.eventConfig
+        );
+        const remaining = Math.max(0, targetMs - Date.now());
+        eventTargetEpochMsRef.current = targetMs;
+        eventRemainingRef.current = remaining;
+        setIsEventReached(remaining <= 0);
+        syncDomDisplay(
+          currentSettings,
+          intervalStateRef.current,
+          focusStateRef.current
+        );
+        if (remaining > 0) {
+          isRunningRef.current = true;
+          setIsRunning(true);
+          requestScreenWakeLock();
+        }
       } else if (currentSettings.mode === ClockMode.TimeUntil) {
         const now = new Date();
         const resolved = resolveNextTargetTimestampMs(
@@ -1823,6 +1946,17 @@ export default function App() {
       countdownRemainingRef.current = countdownTargetToMs(
         settings.countdownTarget
       );
+    } else if (mode === ClockMode.EventCountdown) {
+      const targetMs = resolveEventTargetTimestampMs(settings.eventConfig);
+      const remaining = Math.max(0, targetMs - Date.now());
+      eventTargetEpochMsRef.current = targetMs;
+      eventRemainingRef.current = remaining;
+      setIsEventReached(remaining <= 0);
+      if (remaining > 0) {
+        isRunningRef.current = true;
+        setIsRunning(true);
+        requestScreenWakeLock();
+      }
     } else if (mode === ClockMode.TimeUntil) {
       const now = new Date();
       const resolved = resolveNextTargetTimestampMs(
@@ -1879,6 +2013,47 @@ export default function App() {
     if (!isRunningRef.current && settingsRef.current.mode === ClockMode.Countdown) {
       countdownRemainingRef.current = countdownTargetToMs(clean);
       setIsAlarmBlinking(false);
+    }
+  };
+
+  const handleChangeEventConfig = (patch: Partial<EventCountdownConfig>) => {
+    unlockAudioContext();
+    if (!isAlarmClockRingingRef.current) {
+      stopAlarmSound();
+    }
+    const currentEvent = settingsRef.current.eventConfig;
+    const clean = sanitizeEventConfig(
+      {
+        ...currentEvent,
+        ...patch,
+      },
+      currentEvent.dateIso
+    );
+    const targetMs = resolveEventTargetTimestampMs(clean);
+    const remaining = Math.max(0, targetMs - Date.now());
+    eventTargetEpochMsRef.current = targetMs;
+    eventRemainingRef.current = remaining;
+    setIsEventReached(remaining <= 0);
+    setIsAlarmBlinking(false);
+    setBgFlashEvent(null);
+
+    const nextSettings: ClockSettings = {
+      ...settingsRef.current,
+      eventConfig: clean,
+    };
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
+
+    if (nextSettings.mode === ClockMode.EventCountdown) {
+      syncDomDisplay(nextSettings);
+      if (remaining > 0) {
+        isRunningRef.current = true;
+        setIsRunning(true);
+        requestScreenWakeLock();
+      } else {
+        isRunningRef.current = false;
+        setIsRunning(false);
+      }
     }
   };
 
@@ -2234,6 +2409,7 @@ export default function App() {
       category,
       mode: targetMode,
       countdownTarget: settings.countdownTarget,
+      eventConfig: settings.eventConfig,
       timeUntilTarget: settings.timeUntilTarget,
       intervalConfig: settings.intervalConfig,
       jujitsuConfig: settings.jujitsuConfig,
@@ -2266,6 +2442,23 @@ export default function App() {
         ...prev,
         mode: ClockMode.Countdown,
         countdownTarget: cleanTarget,
+      }));
+    } else if (preset.mode === ClockMode.EventCountdown && preset.eventConfig) {
+      const cleanEvent = sanitizeEventConfig(preset.eventConfig);
+      const targetMs = resolveEventTargetTimestampMs(cleanEvent);
+      const remaining = Math.max(0, targetMs - Date.now());
+      eventTargetEpochMsRef.current = targetMs;
+      eventRemainingRef.current = remaining;
+      setIsEventReached(remaining <= 0);
+      if (remaining > 0) {
+        isRunningRef.current = true;
+        setIsRunning(true);
+        requestScreenWakeLock();
+      }
+      setSettings((prev) => ({
+        ...prev,
+        mode: ClockMode.EventCountdown,
+        eventConfig: cleanEvent,
       }));
     } else if (preset.mode === ClockMode.TimeUntil && preset.timeUntilTarget) {
       const cleanTarget = sanitizeTimeUntilTarget(preset.timeUntilTarget);
@@ -2594,6 +2787,7 @@ export default function App() {
         }
         onEnterFullscreenNow={handleEnterFullscreen}
         onChangeCountdownTarget={handleChangeCountdownTarget}
+        onChangeEventConfig={handleChangeEventConfig}
         onChangeTimeUntilTarget={handleChangeTimeUntilTarget}
         onChangeIntervalWork={handleChangeIntervalWork}
         onChangeIntervalRest={handleChangeIntervalRest}
@@ -2663,6 +2857,8 @@ export default function App() {
         jujitsuState={jujitsuState}
         focusState={focusState}
         alarmClock={settings.alarmClock}
+        eventConfig={settings.eventConfig}
+        isEventReached={isEventReached}
         timeUntilTarget={settings.timeUntilTarget}
         isTimeUntilTomorrow={isTimeUntilTomorrow}
         isAlarmBlinking={isAlarmBlinking}
