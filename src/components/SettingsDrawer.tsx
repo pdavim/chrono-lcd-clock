@@ -42,6 +42,7 @@ import {
   ClockMode,
   ClockSettings,
   CountdownTarget,
+  EVENT_UNIT_META,
   EventCountdownConfig,
   FONT_OPTIONS,
   FocusState,
@@ -54,6 +55,7 @@ import {
   computeMsUntilAlarm,
   computeMsUntilEvent,
   computeMsUntilTargetTime,
+  countActiveEventUnits,
   countActiveFields,
   formatDurationMs,
   formatEventCountdownBrief,
@@ -63,6 +65,8 @@ import {
   getEventDisplayTitle,
   isTimerClockMode,
   resolveNextTargetTimestampMs,
+  sanitizeEventVisibleUnits,
+  toggleEventVisibleUnit,
 } from '../utils/time';
 import { AboutSettingsPanel } from './AboutSettingsPanel';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -330,6 +334,13 @@ export function SettingsDrawer({
 
   const previewNowDate = new Date(livePreviewNowMs);
   const activeFieldCount = countActiveFields(settings.visibleFields);
+  const cleanEventUnits = sanitizeEventVisibleUnits(
+    settings.eventConfig.visibleUnits
+  );
+  const activeEventUnitCount = countActiveEventUnits(cleanEventUnits);
+  const activeEventUnitLabels = EVENT_UNIT_META.filter(
+    (u) => cleanEventUnits[u.key]
+  ).map((u) => u.label);
 
   const nextAlarmBrief = formatRemainingTimeBrief(
     computeMsUntilAlarm(previewNowDate, settings.alarmClock)
@@ -603,6 +614,60 @@ export function SettingsDrawer({
                       </div>
                     </div>
 
+                    {/* Cascading Counter Units (Days / Hours / Minutes / Seconds) */}
+                    <div className="flex flex-col gap-2 border-t border-white/8 pt-3">
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-xs font-medium text-slate-200">
+                          Counter Units
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          Disabled units convert automatically into remaining
+                          units
+                        </span>
+                      </div>
+                      <div
+                        role="group"
+                        aria-label="D-Day counter units"
+                        data-testid="dday-unit-toggles"
+                        className="grid grid-cols-4 gap-1.5"
+                      >
+                        {EVENT_UNIT_META.map(({ key, label }) => {
+                          const isActive = cleanEventUnits[key];
+                          const isLastActive =
+                            isActive && activeEventUnitCount <= 1;
+                          return (
+                            <button
+                              key={key}
+                              id={`dday-unit-${key}`}
+                              type="button"
+                              aria-pressed={isActive}
+                              disabled={isLastActive}
+                              title={
+                                isLastActive
+                                  ? 'At least one unit must remain visible'
+                                  : `Toggle ${label}`
+                              }
+                              onClick={() =>
+                                onChangeEventConfig({
+                                  visibleUnits: toggleEventVisibleUnit(
+                                    cleanEventUnits,
+                                    key
+                                  ),
+                                })
+                              }
+                              className={`h-11 min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 settings-focus-outline ${
+                                isActive
+                                  ? 'settings-accent-solid'
+                                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-white'
+                              } ${isLastActive ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     {/* Present Time & Date Below Main Counter Toggle */}
                     <div className="flex items-center justify-between gap-3 border-t border-white/8 pt-3">
                       <div className="flex flex-col min-w-0">
@@ -652,14 +717,17 @@ export function SettingsDrawer({
                           {formatEventTargetLabel(settings.eventConfig)}
                         </span>
                         <span className="text-[11px] text-slate-400">
-                          Displays Days : Hours : Minutes live
+                          Displays {activeEventUnitLabels.join(' : ')} live
                         </span>
                       </div>
                       <span
                         data-testid="event-countdown-preview-remaining"
                         className="font-mono text-xs font-semibold settings-accent-text tabular-nums whitespace-nowrap shrink-0"
                       >
-                        {formatEventCountdownBrief(eventPreviewRemainingMs)}
+                        {formatEventCountdownBrief(
+                          eventPreviewRemainingMs,
+                          cleanEventUnits
+                        )}
                       </span>
                     </div>
                   </div>
@@ -1173,49 +1241,94 @@ export function SettingsDrawer({
                     Digits &amp; Typography
                   </h3>
 
-                  {/* Show Fields (HH, MM, SS, MS) */}
+                  {/* Show Fields (DD/HH/MM/SS in D-Day Counter, HH/MM/SS/MS otherwise) */}
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex flex-col min-w-0">
                       <span className="text-xs font-medium text-slate-300 whitespace-nowrap">
-                        Show Fields
+                        {settings.mode === ClockMode.EventCountdown
+                          ? 'D-Day Units'
+                          : 'Show Fields'}
                       </span>
                       <span className="text-[11px] text-slate-400">
                         {settings.mode === ClockMode.EventCountdown
-                          ? 'D-Day Counter displays Days : Hours : Minutes'
+                          ? 'Disabled units cascade into smaller units'
                           : 'Milliseconds (MS) off by default'}
                       </span>
                     </div>
-                    <div
-                      className="flex items-center gap-1.5 shrink-0"
-                      role="group"
-                      aria-label="Visible clock fields"
-                    >
-                      {FIELD_ITEMS.map(({ key, label }) => {
-                        const isActive = settings.visibleFields[key];
-                        const isLastActive = isActive && activeFieldCount <= 1;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            aria-pressed={isActive}
-                            disabled={isLastActive}
-                            title={
-                              isLastActive
-                                ? 'At least one field must remain visible'
-                                : `Toggle ${label}`
-                            }
-                            onClick={() => onToggleField(key)}
-                            className={`h-11 min-w-[44px] rounded-xl border px-2.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 settings-focus-outline ${
-                              isActive
-                                ? 'settings-accent-solid'
-                                : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-white'
-                            } ${isLastActive ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {settings.mode === ClockMode.EventCountdown ? (
+                      <div
+                        className="flex items-center gap-1.5 shrink-0"
+                        role="group"
+                        aria-label="Visible D-Day units"
+                      >
+                        {EVENT_UNIT_META.map(({ key, label, shortLabel }) => {
+                          const isActive = cleanEventUnits[key];
+                          const isLastActive =
+                            isActive && activeEventUnitCount <= 1;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              aria-pressed={isActive}
+                              disabled={isLastActive}
+                              title={
+                                isLastActive
+                                  ? 'At least one unit must remain visible'
+                                  : `Toggle ${label}`
+                              }
+                              onClick={() =>
+                                onChangeEventConfig({
+                                  visibleUnits: toggleEventVisibleUnit(
+                                    cleanEventUnits,
+                                    key
+                                  ),
+                                })
+                              }
+                              className={`h-11 min-w-[44px] rounded-xl border px-2.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 settings-focus-outline ${
+                                isActive
+                                  ? 'settings-accent-solid'
+                                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-white'
+                              } ${isLastActive ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                            >
+                              {shortLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div
+                        className="flex items-center gap-1.5 shrink-0"
+                        role="group"
+                        aria-label="Visible clock fields"
+                      >
+                        {FIELD_ITEMS.map(({ key, label }) => {
+                          const isActive = settings.visibleFields[key];
+                          const isLastActive =
+                            isActive && activeFieldCount <= 1;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              aria-pressed={isActive}
+                              disabled={isLastActive}
+                              title={
+                                isLastActive
+                                  ? 'At least one field must remain visible'
+                                  : `Toggle ${label}`
+                              }
+                              onClick={() => onToggleField(key)}
+                              className={`h-11 min-w-[44px] rounded-xl border px-2.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 settings-focus-outline ${
+                                isActive
+                                  ? 'settings-accent-solid'
+                                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-white'
+                              } ${isLastActive ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between gap-3">

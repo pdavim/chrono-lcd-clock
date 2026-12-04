@@ -359,4 +359,37 @@ test('createTimerPreset saves, matches, prioritizes, and sanitizes D-Day Counter
     assert.equal(sanitized[0].eventConfig?.title, '7 de Janeiro');
     assert.equal(sanitized[0].eventConfig?.showCurrentDateTime, false);
   }
+
+  const hoursOnlyPreset = createTimerPreset({
+    id: 'evt-hours-ss',
+    name: 'Horas Ate Evento',
+    category: PresetCategory.General,
+    mode: ClockMode.EventCountdown,
+    countdownTarget: DEFAULT_SETTINGS.countdownTarget,
+    intervalConfig: DEFAULT_SETTINGS.intervalConfig,
+    eventConfig: {
+      title: 'Maratona',
+      dateIso: '2027-01-07',
+      hh: 9,
+      mm: 30,
+      showCurrentDateTime: true,
+      visibleUnits: {
+        days: false,
+        hours: true,
+        minutes: true,
+        seconds: true,
+      },
+    },
+  });
+  assert.equal(hoursOnlyPreset.ok, true);
+  if (hoursOnlyPreset.ok) {
+    assert.deepEqual(hoursOnlyPreset.preset.eventConfig?.visibleUnits, {
+      days: false,
+      hours: true,
+      minutes: true,
+      seconds: true,
+    });
+    const hoursCard = formatPresetCardDisplay(hoursOnlyPreset.preset);
+    assert.match(hoursCard.primaryDigits, /^\d{2,}:\d{2}:\d{2}$/);
+  }
 });

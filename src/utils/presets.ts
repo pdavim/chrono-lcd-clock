@@ -287,7 +287,10 @@ export function formatPresetCardDisplay(
     const clean = sanitizeEventConfig(preset.eventConfig);
     const remainingMs = computeMsUntilEvent(new Date(), clean);
     return {
-      primaryDigits: formatEventCountdownDisplay(remainingMs),
+      primaryDigits: formatEventCountdownDisplay(
+        remainingMs,
+        clean.visibleUnits
+      ),
       secondarySpec: `${getEventDisplayTitle(clean)} · ${formatEventTargetLabel(clean)}`,
       categoryLabel,
     };

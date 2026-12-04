@@ -25,6 +25,7 @@ import {
   createInitialJujitsuState,
   decomposeDurationMs,
   decomposeEventCountdownMs,
+  decomposeEventCountdownUnits,
   estimateDisplayWidthEm,
   evaluateAlarmClockTick,
   evaluateClockTap,
@@ -47,6 +48,7 @@ import {
   sanitizeAlarmClockConfig,
   sanitizeCountdownTarget,
   sanitizeEventConfig,
+  sanitizeEventVisibleUnits,
   sanitizeFocusConfig,
   sanitizeIntervalConfig,
   sanitizeJujitsuConfig,
@@ -58,6 +60,7 @@ import {
   stepFocusState,
   stepIntervalState,
   stepJujitsuState,
+  toggleEventVisibleUnit,
   toggleVisibleField,
 } from './time';
 
@@ -949,4 +952,113 @@ test('EventCountdown mode formats Days:Hours:Minutes, preserves custom title, an
   assert.equal(formatEventCountdownDisplay(0), '00:00:00');
   assert.equal(decomposeEventCountdownMs(0).isReached, true);
   assert.equal(formatEventCountdownBrief(0), 'D-Day reached');
+});
+
+test('D-Day Counter cascades disabled units (Days -> Hours -> Minutes -> Seconds) accurately', () => {
+  // 2 days, 5 hours, 30 minutes, 45 seconds = 192,645 seconds
+  const sampleMs = ((2 * 86_400 + 5 * 3_600 + 30 * 60 + 45) * 1000);
+
+  // All 4 units enabled (DD:HH:MM:SS)
+  assert.equal(
+    formatEventCountdownDisplay(sampleMs, {
+      days: true,
+      hours: true,
+      minutes: true,
+      seconds: true,
+    }),
+    '02:05:30:45'
+  );
+  assert.equal(
+    formatEventCountdownBrief(sampleMs, {
+      days: true,
+      hours: true,
+      minutes: true,
+      seconds: true,
+    }),
+    '2d 05h 30m 45s'
+  );
+
+  // Days disabled -> Hours absorbs full 2 * 24 + 5 = 53 hours
+  assert.equal(
+    formatEventCountdownDisplay(sampleMs, {
+      days: false,
+      hours: true,
+      minutes: true,
+      seconds: true,
+    }),
+    '53:30:45'
+  );
+  assert.equal(
+    formatEventCountdownBrief(sampleMs, {
+      days: false,
+      hours: true,
+      minutes: true,
+      seconds: false,
+    }),
+    '53h 30m'
+  );
+
+  // Days & Hours disabled -> Minutes absorbs (53 * 60 + 30) = 3210 minutes
+  assert.equal(
+    formatEventCountdownDisplay(sampleMs, {
+      days: false,
+      hours: false,
+      minutes: true,
+      seconds: true,
+    }),
+    '3210:45'
+  );
+
+  // Days, Hours & Minutes disabled -> Seconds absorbs full 192,645 seconds
+  assert.equal(
+    formatEventCountdownDisplay(sampleMs, {
+      days: false,
+      hours: false,
+      minutes: false,
+      seconds: true,
+    }),
+    '192645'
+  );
+  assert.equal(
+    formatEventCountdownBrief(sampleMs, {
+      days: false,
+      hours: false,
+      minutes: false,
+      seconds: true,
+    }),
+    '192645s'
+  );
+
+  // Non-contiguous: Days + Minutes (Hours disabled) -> 2 days and (5 * 60 + 30) = 330 minutes
+  const nonContiguous = decomposeEventCountdownUnits(sampleMs, {
+    days: true,
+    hours: false,
+    minutes: true,
+    seconds: false,
+  });
+  assert.deepEqual(
+    nonContiguous.segments.map((s) => ({ key: s.key, formatted: s.formatted })),
+    [
+      { key: 'days', formatted: '02' },
+      { key: 'minutes', formatted: '330' },
+    ]
+  );
+
+  // Guard: cannot disable the last remaining active unit, and all-false sanitizes back to defaults
+  const onlySeconds = {
+    days: false,
+    hours: false,
+    minutes: false,
+    seconds: true,
+  };
+  assert.deepEqual(toggleEventVisibleUnit(onlySeconds, 'seconds'), onlySeconds);
+  assert.deepEqual(
+    sanitizeEventVisibleUnits({
+      days: false,
+      hours: false,
+      minutes: false,
+      seconds: false,
+    }),
+    { days: true, hours: true, minutes: true, seconds: false }
+  );
 });

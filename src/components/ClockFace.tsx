@@ -2,6 +2,7 @@ import React from 'react';
 import {
   AlarmClockConfig,
   ClockMode,
+  EVENT_UNIT_META,
   EventCountdownConfig,
   FocusPhase,
   FocusState,
@@ -16,6 +17,7 @@ import {
   formatEventTargetLabel,
   formatTimeUntilLabel,
   getEventDisplayTitle,
+  sanitizeEventVisibleUnits,
 } from '../utils/time';
 
 export interface BgFlashEvent {
@@ -39,6 +41,7 @@ interface ClockFaceProps {
   alarmClock: AlarmClockConfig;
   eventConfig: EventCountdownConfig;
   isEventReached: boolean;
+  eventDisplayPattern: string;
   eventPresentTimeText: string;
   eventPresentDateText: string;
   timeUntilTarget: TimeUntilTarget;
@@ -70,6 +73,7 @@ export function ClockFace({
   alarmClock,
   eventConfig,
   isEventReached,
+  eventDisplayPattern,
   eventPresentTimeText,
   eventPresentDateText,
   timeUntilTarget,
@@ -400,6 +404,9 @@ export function ClockFace({
   const showEventPresentDateTime =
     mode === ClockMode.EventCountdown && Boolean(eventConfig.showCurrentDateTime);
   const showStandaloneDate = showDate && !showEventPresentDateTime;
+  const activeEventUnits = sanitizeEventVisibleUnits(eventConfig.visibleUnits);
+  const activeEventMeta = EVENT_UNIT_META.filter((u) => activeEventUnits[u.key]);
+  const eventPatternParts = eventDisplayPattern.split(':');
 
   return (
     <main
@@ -462,11 +469,31 @@ export function ClockFace({
             <div
               data-testid="event-unit-labels"
               aria-hidden="true"
-              className="mt-3 grid w-full grid-cols-3 text-center text-xs sm:text-sm md:text-base font-semibold tracking-wider opacity-75 select-none"
+              className="mt-3 flex items-start justify-center text-center text-[11px] sm:text-sm md:text-base font-semibold tracking-wider opacity-75 select-none"
             >
-              <span>Days</span>
-              <span>Hours</span>
-              <span>Minutes</span>
+              {activeEventMeta.map((unit, idx) => {
+                const digitsMask = eventPatternParts[idx] ?? '88';
+                return (
+                  <React.Fragment key={unit.key}>
+                    {idx > 0 && (
+                      <span className="clock-digits h-0 overflow-hidden opacity-0 select-none pointer-events-none">
+                        :
+                      </span>
+                    )}
+                    <div className="flex flex-col items-center px-0.5">
+                      <span className="clock-digits h-0 overflow-hidden opacity-0 select-none pointer-events-none">
+                        {digitsMask}
+                      </span>
+                      <span
+                        data-testid={`event-unit-label-${unit.key}`}
+                        className="whitespace-nowrap"
+                      >
+                        {unit.label}
+                      </span>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
             </div>
           )}
         </div>

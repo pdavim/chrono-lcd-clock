@@ -73,7 +73,6 @@ import {
   createInitialFocusState,
   createInitialIntervalState,
   createInitialJujitsuState,
-  decomposeEventCountdownMs,
   estimateDisplayWidthEm,
   evaluateAlarmClockTick,
   evaluateClockTap,
@@ -370,13 +369,13 @@ export default function App() {
   const eventRemainingRef = useRef<number>(
     Math.max(0, initialEventTargetMs - Date.now())
   );
-  const eventLastDayDigitsRef = useRef<number>(
-    String(decomposeEventCountdownMs(eventRemainingRef.current).days).length
-  );
-  const [eventDayDigitsKey, setEventDayDigitsKey] = useState<number>(
-    () =>
-      String(decomposeEventCountdownMs(eventRemainingRef.current).days).length
-  );
+  const initialEventPattern = formatEventCountdownDisplay(
+    eventRemainingRef.current,
+    settings.eventConfig.visibleUnits
+  ).replace(/\d/g, '8');
+  const eventDisplayPatternRef = useRef<string>(initialEventPattern);
+  const [eventDisplayPatternTick, setEventDisplayPatternTick] =
+    useState<string>(initialEventPattern);
 
   const initialTimeUntil = resolveNextTargetTimestampMs(
     new Date(),
@@ -577,23 +576,21 @@ export default function App() {
     solarSchedule: settings.solarSchedule,
   });
 
+  const activeEventDisplayPattern =
+    settings.mode === ClockMode.EventCountdown
+      ? formatEventCountdownDisplay(
+          computeMsUntilEvent(new Date(), settings.eventConfig),
+          settings.eventConfig.visibleUnits
+        ).replace(/\d/g, '8')
+      : eventDisplayPatternTick;
+
   // Sync dynamic CSS variables to :root (zero inline style={{}} needed)
   useEffect(() => {
     const root = document.documentElement;
     const fontDef = getFontDefinition(settings.fontId);
-    const eventDays =
-      settings.mode === ClockMode.EventCountdown
-        ? decomposeEventCountdownMs(
-            computeMsUntilEvent(new Date(), settings.eventConfig)
-          ).days
-        : 0;
     const customWidthSample =
       settings.mode === ClockMode.EventCountdown
-        ? eventDays >= 1000
-          ? '8888:88:88'
-          : eventDays >= 100
-            ? '888:88:88'
-            : '88:88:88'
+        ? activeEventDisplayPattern
         : undefined;
     const widthEm = estimateDisplayWidthEm(
       settings.visibleFields,
@@ -626,8 +623,8 @@ export default function App() {
     scheduledTheme.activeClockColor,
     scheduledTheme.activeBgColor,
     settings.mode,
-    settings.eventConfig,
-    eventDayDigitsKey,
+    activeEventDisplayPattern,
+    eventDisplayPatternTick,
     settings.fontId,
     settings.clockSizeVw,
     settings.visibleFields,
@@ -662,7 +659,10 @@ export default function App() {
         );
       }
       if (currentSettings.mode === ClockMode.EventCountdown) {
-        return formatEventCountdownDisplay(eventRemainingRef.current);
+        return formatEventCountdownDisplay(
+          eventRemainingRef.current,
+          currentSettings.eventConfig.visibleUnits
+        );
       }
       if (currentSettings.mode === ClockMode.TimeUntil) {
         return formatDurationMs(
@@ -1062,7 +1062,12 @@ export default function App() {
               kind: 'complete',
             }));
           }
-          paintDisplayText(formatEventCountdownDisplay(0));
+          paintDisplayText(
+            formatEventCountdownDisplay(
+              0,
+              settingsRef.current.eventConfig.visibleUnits
+            )
+          );
           playCompletionAlarm(
             settingsRef.current.alarmSoundEnabled,
             settingsRef.current.alarmSoundId,
@@ -1073,10 +1078,14 @@ export default function App() {
         }
 
         eventRemainingRef.current = remaining;
-        const dayDigits = String(decomposeEventCountdownMs(remaining).days).length;
-        if (dayDigits !== eventLastDayDigitsRef.current) {
-          eventLastDayDigitsRef.current = dayDigits;
-          setEventDayDigitsKey(dayDigits);
+        const formatted = formatEventCountdownDisplay(
+          remaining,
+          settingsRef.current.eventConfig.visibleUnits
+        );
+        const pattern = formatted.replace(/\d/g, '8');
+        if (pattern !== eventDisplayPatternRef.current) {
+          eventDisplayPatternRef.current = pattern;
+          setEventDisplayPatternTick(pattern);
         }
 
         const nowPerf = performance.now();
@@ -1085,7 +1094,7 @@ export default function App() {
           nowPerf - lastModalPaintMsRef.current >= 250
         ) {
           lastModalPaintMsRef.current = nowPerf;
-          paintDisplayText(formatEventCountdownDisplay(remaining));
+          paintDisplayText(formatted);
         }
         frameId = window.requestAnimationFrame(tickEventCountdown);
       };
@@ -2477,6 +2486,9 @@ export default function App() {
           typeof preset.eventConfig.showCurrentDateTime === 'boolean'
             ? preset.eventConfig.showCurrentDateTime
             : settingsRef.current.eventConfig.showCurrentDateTime,
+        visibleUnits: preset.eventConfig.visibleUnits
+          ? preset.eventConfig.visibleUnits
+          : settingsRef.current.eventConfig.visibleUnits,
       });
       const targetMs = resolveEventTargetTimestampMs(cleanEvent);
       const remaining = Math.max(0, targetMs - Date.now());
@@ -2892,6 +2904,7 @@ export default function App() {
         alarmClock={settings.alarmClock}
         eventConfig={settings.eventConfig}
         isEventReached={isEventReached}
+        eventDisplayPattern={activeEventDisplayPattern}
         eventPresentTimeText={eventPresentDateTime.timeText}
         eventPresentDateText={eventPresentDateTime.dateText}
         timeUntilTarget={settings.timeUntilTarget}

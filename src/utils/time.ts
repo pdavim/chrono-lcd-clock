@@ -101,12 +101,74 @@ export interface TimeUntilTarget {
   ss: number;
 }
 
+export interface EventVisibleUnits {
+  days: boolean;
+  hours: boolean;
+  minutes: boolean;
+  seconds: boolean;
+}
+
+export type EventUnitKey = keyof EventVisibleUnits;
+
+export const DEFAULT_EVENT_VISIBLE_UNITS: EventVisibleUnits = {
+  days: true,
+  hours: true,
+  minutes: true,
+  seconds: false,
+};
+
+export const EVENT_UNIT_META: readonly {
+  key: EventUnitKey;
+  label: string;
+  shortLabel: string;
+  briefSuffix: string;
+  unitSeconds: number;
+}[] = [
+  {
+    key: 'days',
+    label: 'Days',
+    shortLabel: 'DD',
+    briefSuffix: 'd',
+    unitSeconds: 86_400,
+  },
+  {
+    key: 'hours',
+    label: 'Hours',
+    shortLabel: 'HH',
+    briefSuffix: 'h',
+    unitSeconds: 3_600,
+  },
+  {
+    key: 'minutes',
+    label: 'Minutes',
+    shortLabel: 'MM',
+    briefSuffix: 'm',
+    unitSeconds: 60,
+  },
+  {
+    key: 'seconds',
+    label: 'Seconds',
+    shortLabel: 'SS',
+    briefSuffix: 's',
+    unitSeconds: 1,
+  },
+];
+
+export interface EventDisplaySegment {
+  key: EventUnitKey;
+  label: string;
+  briefSuffix: string;
+  value: number;
+  formatted: string;
+}
+
 export interface EventCountdownConfig {
   title: string;
   dateIso: string;
   hh: number;
   mm: number;
   showCurrentDateTime?: boolean;
+  visibleUnits?: EventVisibleUnits;
 }
 
 export interface EventCountdownParts {
@@ -362,6 +424,7 @@ export const DEFAULT_SETTINGS: ClockSettings = {
     hh: 0,
     mm: 0,
     showCurrentDateTime: true,
+    visibleUnits: { ...DEFAULT_EVENT_VISIBLE_UNITS },
   },
   timeUntilTarget: {
     hh: 17,
@@ -596,6 +659,59 @@ export function isValidDateIso(dateIso: string): boolean {
   );
 }
 
+export function countActiveEventUnits(units: EventVisibleUnits): number {
+  return (
+    (units.days ? 1 : 0) +
+    (units.hours ? 1 : 0) +
+    (units.minutes ? 1 : 0) +
+    (units.seconds ? 1 : 0)
+  );
+}
+
+export function sanitizeEventVisibleUnits(
+  raw?: Partial<EventVisibleUnits> | null
+): EventVisibleUnits {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_EVENT_VISIBLE_UNITS };
+  }
+  const candidate: EventVisibleUnits = {
+    days:
+      typeof raw.days === 'boolean'
+        ? raw.days
+        : DEFAULT_EVENT_VISIBLE_UNITS.days,
+    hours:
+      typeof raw.hours === 'boolean'
+        ? raw.hours
+        : DEFAULT_EVENT_VISIBLE_UNITS.hours,
+    minutes:
+      typeof raw.minutes === 'boolean'
+        ? raw.minutes
+        : DEFAULT_EVENT_VISIBLE_UNITS.minutes,
+    seconds:
+      typeof raw.seconds === 'boolean'
+        ? raw.seconds
+        : DEFAULT_EVENT_VISIBLE_UNITS.seconds,
+  };
+  if (countActiveEventUnits(candidate) === 0) {
+    return { ...DEFAULT_EVENT_VISIBLE_UNITS };
+  }
+  return candidate;
+}
+
+export function toggleEventVisibleUnit(
+  current: EventVisibleUnits | undefined,
+  unit: EventUnitKey
+): EventVisibleUnits {
+  const clean = sanitizeEventVisibleUnits(current);
+  if (clean[unit] && countActiveEventUnits(clean) <= 1) {
+    return clean;
+  }
+  return {
+    ...clean,
+    [unit]: !clean[unit],
+  };
+}
+
 export function sanitizeEventConfig(
   raw?: Partial<EventCountdownConfig> | null,
   fallbackDateIso?: string
@@ -621,12 +737,15 @@ export function sanitizeEventConfig(
       ? raw.showCurrentDateTime
       : (DEFAULT_SETTINGS.eventConfig.showCurrentDateTime ?? true);
 
+  const visibleUnits = sanitizeEventVisibleUnits(raw?.visibleUnits);
+
   return {
     title: rawTitle,
     dateIso: isValidDateIso(candidateDate) ? candidateDate : safeFallback,
     hh: clampInt(raw?.hh, 0, 23),
     mm: clampInt(raw?.mm, 0, 59),
     showCurrentDateTime,
+    visibleUnits,
   };
 }
 
@@ -653,6 +772,63 @@ export function computeMsUntilEvent(
   config: EventCountdownConfig
 ): number {
   return Math.max(0, resolveEventTargetTimestampMs(config) - now.getTime());
+}
+
+/**
+ * Decomposes remaining milliseconds across the user-selected active D-Day units.
+ * Whenever a larger unit (e.g. Days or Hours) is disabled, its full duration
+ * cascades automatically into the next active smaller unit without losing time.
+ */
+export function decomposeEventCountdownUnits(
+  msTotal: number,
+  units?: Partial<EventVisibleUnits> | null
+): { segments: EventDisplaySegment[]; isReached: boolean } {
+  const cleanUnits = sanitizeEventVisibleUnits(units);
+  const activeMeta = EVENT_UNIT_META.filter((u) => cleanUnits[u.key]);
+  const clamped = Math.max(
+    0,
+    Math.floor(Number.isFinite(msTotal) ? msTotal : 0)
+  );
+
+  if (clamped <= 0) {
+    return {
+      isReached: true,
+      segments: activeMeta.map((u) => ({
+        key: u.key,
+        label: u.label,
+        briefSuffix: u.briefSuffix,
+        value: 0,
+        formatted: '00',
+      })),
+    };
+  }
+
+  const smallestUnitSeconds =
+    activeMeta[activeMeta.length - 1]?.unitSeconds ?? 60;
+  let remSeconds = Math.floor(clamped / 1000);
+  if (remSeconds < smallestUnitSeconds) {
+    remSeconds = smallestUnitSeconds;
+  }
+
+  const segments: EventDisplaySegment[] = activeMeta.map((u, idx) => {
+    const isLast = idx === activeMeta.length - 1;
+    const value = isLast
+      ? Math.floor(remSeconds / u.unitSeconds)
+      : Math.floor(remSeconds / u.unitSeconds);
+    remSeconds = remSeconds % u.unitSeconds;
+    return {
+      key: u.key,
+      label: u.label,
+      briefSuffix: u.briefSuffix,
+      value,
+      formatted: padDigits(value, 2),
+    };
+  });
+
+  return {
+    isReached: false,
+    segments,
+  };
 }
 
 export function decomposeEventCountdownMs(msTotal: number): EventCountdownParts {
@@ -688,17 +864,29 @@ export function decomposeEventCountdownMs(msTotal: number): EventCountdownParts 
   };
 }
 
-export function formatEventCountdownDisplay(msTotal: number): string {
-  const parts = decomposeEventCountdownMs(msTotal);
-  return `${padDigits(parts.days, 2)}:${padDigits(parts.hours, 2)}:${padDigits(parts.minutes, 2)}`;
+export function formatEventCountdownDisplay(
+  msTotal: number,
+  units?: Partial<EventVisibleUnits> | null
+): string {
+  const { segments } = decomposeEventCountdownUnits(msTotal, units);
+  return segments.map((seg) => seg.formatted).join(':');
 }
 
-export function formatEventCountdownBrief(msTotal: number): string {
-  const parts = decomposeEventCountdownMs(msTotal);
-  if (parts.isReached) {
+export function formatEventCountdownBrief(
+  msTotal: number,
+  units?: Partial<EventVisibleUnits> | null
+): string {
+  const { segments, isReached } = decomposeEventCountdownUnits(msTotal, units);
+  if (isReached) {
     return 'D-Day reached';
   }
-  return `${parts.days}d ${padDigits(parts.hours, 2)}h ${padDigits(parts.minutes, 2)}m`;
+  return segments
+    .map((seg, idx) =>
+      idx === 0
+        ? `${seg.value}${seg.briefSuffix}`
+        : `${seg.formatted}${seg.briefSuffix}`
+    )
+    .join(' ');
 }
 
 export function formatEventTargetLabel(config: EventCountdownConfig): string {
