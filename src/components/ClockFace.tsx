@@ -39,6 +39,8 @@ interface ClockFaceProps {
   alarmClock: AlarmClockConfig;
   eventConfig: EventCountdownConfig;
   isEventReached: boolean;
+  eventPresentTimeText: string;
+  eventPresentDateText: string;
   timeUntilTarget: TimeUntilTarget;
   isTimeUntilTomorrow: boolean;
   isAlarmBlinking: boolean;
@@ -68,6 +70,8 @@ export function ClockFace({
   alarmClock,
   eventConfig,
   isEventReached,
+  eventPresentTimeText,
+  eventPresentDateText,
   timeUntilTarget,
   isTimeUntilTomorrow,
   isAlarmBlinking,
@@ -330,7 +334,7 @@ export function ClockFace({
             ·
           </span>
           <span className="font-normal opacity-80 whitespace-nowrap">
-            {reached ? `Event Reached · ${targetLabel}` : targetLabel}
+            {reached ? `D-Day Reached · ${targetLabel}` : targetLabel}
           </span>
         </div>
       );
@@ -393,6 +397,9 @@ export function ClockFace({
   };
 
   const shouldBlinkDigits = isAlarmBlinking || isAlarmClockRinging;
+  const showEventPresentDateTime =
+    mode === ClockMode.EventCountdown && Boolean(eventConfig.showCurrentDateTime);
+  const showStandaloneDate = showDate && !showEventPresentDateTime;
 
   return (
     <main
@@ -464,9 +471,44 @@ export function ClockFace({
           )}
         </div>
 
-        {(showDate || showSessionElapsed) && (
+        {(showEventPresentDateTime ||
+          showStandaloneDate ||
+          showSessionElapsed) && (
           <div className="mt-6 flex flex-col items-center justify-center gap-2.5 select-none">
-            {showDate && (
+            {showEventPresentDateTime && (
+              <div
+                data-testid="event-present-datetime"
+                aria-label="Current time and date"
+                className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 text-base sm:text-xl md:text-2xl opacity-80 tabular-nums"
+              >
+                <span
+                  data-testid="event-present-time"
+                  className="session-subcounter-digits"
+                >
+                  {eventPresentTimeText}
+                </span>
+                <span aria-hidden="true" className="opacity-45">
+                  ·
+                </span>
+                <span
+                  data-testid="event-present-date"
+                  className="inline-flex items-baseline"
+                >
+                  {eventPresentDateText.split('/').map((part, idx, arr) => (
+                    <React.Fragment key={`evt-present-date-${idx}`}>
+                      <span className="session-subcounter-digits">{part}</span>
+                      {idx < arr.length - 1 && (
+                        <span className="mx-1 font-sans font-semibold opacity-70">
+                          /
+                        </span>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </span>
+              </div>
+            )}
+
+            {showStandaloneDate && (
               <div
                 data-testid="calendar-date"
                 aria-label="Current calendar date"

@@ -299,9 +299,15 @@ test('getOrderedPresetModes places active user timer mode first and filters gall
   }
 });
 
-test('createTimerPreset saves, matches, prioritizes, and sanitizes EventCountdown presets', () => {
+test('createTimerPreset saves, matches, prioritizes, and sanitizes D-Day Counter presets', () => {
   const eventOrder = getOrderedPresetModes(ClockMode.EventCountdown);
   assert.equal(eventOrder[0], ClockMode.EventCountdown);
+
+  const ddayOpt = PRESET_MODE_OPTIONS.find(
+    (opt) => opt.mode === ClockMode.EventCountdown
+  );
+  assert.equal(ddayOpt?.label, 'D-Day Counter');
+  assert.equal(ddayOpt?.shortLabel, 'D-Day');
 
   const evtRes = createTimerPreset({
     id: 'evt-jan7',
@@ -315,6 +321,7 @@ test('createTimerPreset saves, matches, prioritizes, and sanitizes EventCountdow
       dateIso: '2027-01-07',
       hh: 9,
       mm: 30,
+      showCurrentDateTime: false,
     },
   });
 
@@ -322,6 +329,7 @@ test('createTimerPreset saves, matches, prioritizes, and sanitizes EventCountdow
   if (evtRes.ok) {
     assert.equal(evtRes.preset.category, PresetCategory.General);
     assert.equal(evtRes.preset.mode, ClockMode.EventCountdown);
+    assert.equal(evtRes.preset.eventConfig?.showCurrentDateTime, false);
     assert.equal(
       formatPresetSummary(evtRes.preset),
       '7 de Janeiro · 07/01/2027 09:30'
@@ -335,6 +343,7 @@ test('createTimerPreset saves, matches, prioritizes, and sanitizes EventCountdow
           dateIso: '2027-01-07',
           hh: 9,
           mm: 30,
+          showCurrentDateTime: true,
         },
       }),
       true
@@ -348,5 +357,6 @@ test('createTimerPreset saves, matches, prioritizes, and sanitizes EventCountdow
     assert.equal(sanitized.length, 1);
     assert.equal(sanitized[0].mode, ClockMode.EventCountdown);
     assert.equal(sanitized[0].eventConfig?.title, '7 de Janeiro');
+    assert.equal(sanitized[0].eventConfig?.showCurrentDateTime, false);
   }
 });

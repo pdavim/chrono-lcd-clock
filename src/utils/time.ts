@@ -106,6 +106,7 @@ export interface EventCountdownConfig {
   dateIso: string;
   hh: number;
   mm: number;
+  showCurrentDateTime?: boolean;
 }
 
 export interface EventCountdownParts {
@@ -360,6 +361,7 @@ export const DEFAULT_SETTINGS: ClockSettings = {
     dateIso: getDefaultEventDateIso(),
     hh: 0,
     mm: 0,
+    showCurrentDateTime: true,
   },
   timeUntilTarget: {
     hh: 17,
@@ -614,11 +616,17 @@ export function sanitizeEventConfig(
       ? fallbackDateIso.trim()
       : getDefaultEventDateIso();
 
+  const showCurrentDateTime =
+    typeof raw?.showCurrentDateTime === 'boolean'
+      ? raw.showCurrentDateTime
+      : (DEFAULT_SETTINGS.eventConfig.showCurrentDateTime ?? true);
+
   return {
     title: rawTitle,
     dateIso: isValidDateIso(candidateDate) ? candidateDate : safeFallback,
     hh: clampInt(raw?.hh, 0, 23),
     mm: clampInt(raw?.mm, 0, 59),
+    showCurrentDateTime,
   };
 }
 
@@ -626,7 +634,7 @@ export function getEventDisplayTitle(
   config: Pick<EventCountdownConfig, 'title'>
 ): string {
   const trimmed = typeof config.title === 'string' ? config.title.trim() : '';
-  return trimmed.length > 0 ? trimmed : 'Event';
+  return trimmed.length > 0 ? trimmed : 'D-Day';
 }
 
 export function resolveEventTargetTimestampMs(
@@ -688,7 +696,7 @@ export function formatEventCountdownDisplay(msTotal: number): string {
 export function formatEventCountdownBrief(msTotal: number): string {
   const parts = decomposeEventCountdownMs(msTotal);
   if (parts.isReached) {
-    return 'Event reached';
+    return 'D-Day reached';
   }
   return `${parts.days}d ${padDigits(parts.hours, 2)}h ${padDigits(parts.minutes, 2)}m`;
 }
@@ -701,6 +709,25 @@ export function formatEventTargetLabel(config: EventCountdownConfig): string {
     return `${datePart} ${padDigits(clean.hh)}:${padDigits(clean.mm)}`;
   }
   return datePart;
+}
+
+export interface EventPresentDateTime {
+  timeText: string;
+  dateText: string;
+}
+
+export function formatEventPresentDateTime(
+  date: Date,
+  timezone: LiveClockTimezone = LiveClockTimezone.Local
+): EventPresentDateTime {
+  return {
+    timeText: formatLiveClockDate(
+      date,
+      { hh: true, mm: true, ss: true, ms: false },
+      timezone
+    ),
+    dateText: formatCalendarDateDdMmYyyy(date, timezone),
+  };
 }
 
 export function sanitizeIntervalConfig(raw: Partial<IntervalConfig>): IntervalConfig {

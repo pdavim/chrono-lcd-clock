@@ -65,8 +65,8 @@ export const PRESET_MODE_OPTIONS: readonly PresetModeOption[] = [
   { mode: ClockMode.Countdown, label: 'Countdown', shortLabel: 'Countdown' },
   {
     mode: ClockMode.EventCountdown,
-    label: 'Event Countdown',
-    shortLabel: 'Event',
+    label: 'D-Day Counter',
+    shortLabel: 'D-Day',
   },
   { mode: ClockMode.Jujitsu, label: 'Jujitsu', shortLabel: 'Jujitsu' },
   { mode: ClockMode.Interval, label: 'Interval', shortLabel: 'Interval' },
@@ -483,7 +483,7 @@ export function createTimerPreset(params: {
     return {
       ok: false,
       error:
-        'Switch to Countdown, Event Countdown, Time Until, Interval, Jujitsu, Focus Session, or Alarm Clock mode to save a preset.',
+        'Switch to Countdown, D-Day Counter, Time Until, Interval, Jujitsu, Focus Session, or Alarm Clock mode to save a preset.',
     };
   }
 

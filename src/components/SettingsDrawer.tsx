@@ -466,7 +466,7 @@ export function SettingsDrawer({
                     <option value={ClockMode.Stopwatch}>Stopwatch</option>
                     <option value={ClockMode.Countdown}>Countdown</option>
                     <option value={ClockMode.EventCountdown}>
-                      Event Countdown
+                      D-Day Counter
                     </option>
                     <option value={ClockMode.TimeUntil}>Time Until</option>
                     <option value={ClockMode.Interval}>Interval Training</option>
@@ -601,6 +601,45 @@ export function SettingsDrawer({
                           className="clean-num-input h-11 w-12 rounded-xl border border-slate-700 bg-slate-800/90 px-1.5 text-center text-xs font-semibold text-white tabular-nums settings-focus-ring"
                         />
                       </div>
+                    </div>
+
+                    {/* Present Time & Date Below Main Counter Toggle */}
+                    <div className="flex items-center justify-between gap-3 border-t border-white/8 pt-3">
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-xs font-medium text-slate-200">
+                          Current Time &amp; Date
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          Show present hour &amp; date below main counter
+                        </span>
+                      </div>
+                      <button
+                        id="event-show-current-datetime-switch"
+                        type="button"
+                        role="switch"
+                        aria-checked={Boolean(
+                          settings.eventConfig.showCurrentDateTime
+                        )}
+                        aria-label="Current Time & Date"
+                        onClick={() =>
+                          onChangeEventConfig({
+                            showCurrentDateTime:
+                              !settings.eventConfig.showCurrentDateTime,
+                          })
+                        }
+                        className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
+                          settings.eventConfig.showCurrentDateTime
+                            ? 'settings-accent-soft'
+                            : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <Clock className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {settings.eventConfig.showCurrentDateTime
+                            ? 'Show'
+                            : 'Hide'}
+                        </span>
+                      </button>
                     </div>
 
                     <div
@@ -1142,7 +1181,7 @@ export function SettingsDrawer({
                       </span>
                       <span className="text-[11px] text-slate-400">
                         {settings.mode === ClockMode.EventCountdown
-                          ? 'Event mode displays Days : Hours : Minutes'
+                          ? 'D-Day Counter displays Days : Hours : Minutes'
                           : 'Milliseconds (MS) off by default'}
                       </span>
                     </div>
@@ -1293,6 +1332,47 @@ export function SettingsDrawer({
                         <span>{settings.showRadioControl ? 'On' : 'Off'}</span>
                       </button>
                     </div>
+
+                    {/* D-Day Counter Current Time & Date Toggle (when D-Day mode active) */}
+                    {settings.mode === ClockMode.EventCountdown && (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-xs font-medium text-slate-200">
+                            Current Time &amp; Date
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            Present hour &amp; date below D-Day counter
+                          </span>
+                        </div>
+                        <button
+                          id="display-event-current-datetime-switch"
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(
+                            settings.eventConfig.showCurrentDateTime
+                          )}
+                          aria-label="Current Time & Date"
+                          onClick={() =>
+                            onChangeEventConfig({
+                              showCurrentDateTime:
+                                !settings.eventConfig.showCurrentDateTime,
+                            })
+                          }
+                          className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
+                            settings.eventConfig.showCurrentDateTime
+                              ? 'settings-accent-soft'
+                              : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          <Clock className="h-4 w-4" aria-hidden="true" />
+                          <span>
+                            {settings.eventConfig.showCurrentDateTime
+                              ? 'Show'
+                              : 'Hide'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
 
                     {/* Show Date (DD/MM/YYYY) Toggle */}
                     <div className="flex items-center justify-between gap-3">

@@ -41,7 +41,7 @@ function getModeShortLabel(mode: ClockMode): string {
     case ClockMode.Countdown:
       return 'Countdown';
     case ClockMode.EventCountdown:
-      return 'Event';
+      return 'D-Day Counter';
     case ClockMode.TimeUntil:
       return 'Time Until';
     case ClockMode.Interval:

@@ -33,6 +33,7 @@ import {
   formatDurationMs,
   formatEventCountdownBrief,
   formatEventCountdownDisplay,
+  formatEventPresentDateTime,
   formatEventTargetLabel,
   formatLiveClockDate,
   formatRemainingTimeBrief,
@@ -891,9 +892,19 @@ test('EventCountdown mode formats Days:Hours:Minutes, preserves custom title, an
     dateIso: '2027-01-07',
     hh: 0,
     mm: 0,
+    showCurrentDateTime: false,
   });
-  assert.equal(getEventDisplayTitle(midnightEvent), 'Event');
+  assert.equal(getEventDisplayTitle(midnightEvent), 'D-Day');
   assert.equal(formatEventTargetLabel(midnightEvent), '07/01/2027');
+  assert.equal(midnightEvent.showCurrentDateTime, false);
+  assert.equal(withSpaces.showCurrentDateTime, true);
+
+  // Present time and date formatter for D-Day Counter sub-display
+  const presentSample = new Date(2026, 11, 4, 14, 7, 9);
+  assert.deepEqual(formatEventPresentDateTime(presentSample), {
+    timeText: '14:07:09',
+    dateText: '04/12/2026',
+  });
 
   // Exact Days:Hours:Minutes decomposition (33 days, 22 hours, 11 minutes)
   const now = new Date(2026, 11, 4, 1, 49, 0, 0);
@@ -937,5 +948,5 @@ test('EventCountdown mode formats Days:Hours:Minutes, preserves custom title, an
   // Reached (0ms) shows 00:00:00 and isReached: true
   assert.equal(formatEventCountdownDisplay(0), '00:00:00');
   assert.equal(decomposeEventCountdownMs(0).isReached, true);
-  assert.equal(formatEventCountdownBrief(0), 'Event reached');
+  assert.equal(formatEventCountdownBrief(0), 'D-Day reached');
 });

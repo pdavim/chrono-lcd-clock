@@ -80,6 +80,7 @@ import {
   formatCalendarDateDdMmYyyy,
   formatDurationMs,
   formatEventCountdownDisplay,
+  formatEventPresentDateTime,
   formatLiveClockDate,
   formatSessionElapsedHhMmSs,
   getFontDefinition,
@@ -310,6 +311,9 @@ export default function App() {
         ? settings.liveClockTimezone
         : LiveClockTimezone.Local
     )
+  );
+  const [eventPresentDateTime, setEventPresentDateTime] = useState(() =>
+    formatEventPresentDateTime(new Date())
   );
 
   const [intervalState, setIntervalState] = useState<IntervalState>(() =>
@@ -750,6 +754,29 @@ export default function App() {
     const timerId = window.setInterval(updateCalendarDate, 1000);
     return () => window.clearInterval(timerId);
   }, [settings.showDate, settings.mode, settings.liveClockTimezone]);
+
+  // Update present HH:MM:SS and DD/MM/YYYY below D-Day Counter when enabled
+  useEffect(() => {
+    if (
+      settings.mode !== ClockMode.EventCountdown ||
+      !settings.eventConfig.showCurrentDateTime
+    ) {
+      return undefined;
+    }
+
+    const updateEventPresent = () => {
+      const next = formatEventPresentDateTime(new Date());
+      setEventPresentDateTime((prev) =>
+        prev.timeText === next.timeText && prev.dateText === next.dateText
+          ? prev
+          : next
+      );
+    };
+
+    updateEventPresent();
+    const timerId = window.setInterval(updateEventPresent, 250);
+    return () => window.clearInterval(timerId);
+  }, [settings.mode, settings.eventConfig.showCurrentDateTime]);
 
   // Update HH:MM:SS Session Elapsed sub-counter cleanly when enabled
   useEffect(() => {
@@ -2444,7 +2471,13 @@ export default function App() {
         countdownTarget: cleanTarget,
       }));
     } else if (preset.mode === ClockMode.EventCountdown && preset.eventConfig) {
-      const cleanEvent = sanitizeEventConfig(preset.eventConfig);
+      const cleanEvent = sanitizeEventConfig({
+        ...preset.eventConfig,
+        showCurrentDateTime:
+          typeof preset.eventConfig.showCurrentDateTime === 'boolean'
+            ? preset.eventConfig.showCurrentDateTime
+            : settingsRef.current.eventConfig.showCurrentDateTime,
+      });
       const targetMs = resolveEventTargetTimestampMs(cleanEvent);
       const remaining = Math.max(0, targetMs - Date.now());
       eventTargetEpochMsRef.current = targetMs;
@@ -2859,6 +2892,8 @@ export default function App() {
         alarmClock={settings.alarmClock}
         eventConfig={settings.eventConfig}
         isEventReached={isEventReached}
+        eventPresentTimeText={eventPresentDateTime.timeText}
+        eventPresentDateText={eventPresentDateTime.dateText}
         timeUntilTarget={settings.timeUntilTarget}
         isTimeUntilTomorrow={isTimeUntilTomorrow}
         isAlarmBlinking={isAlarmBlinking}
