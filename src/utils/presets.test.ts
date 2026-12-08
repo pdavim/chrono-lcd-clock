@@ -369,10 +369,13 @@ test('createTimerPreset saves, matches, prioritizes, and sanitizes D-Day Counter
     intervalConfig: DEFAULT_SETTINGS.intervalConfig,
     eventConfig: {
       title: 'Maratona',
+      titleSizePx: 42,
       dateIso: '2027-01-07',
       hh: 9,
       mm: 30,
-      showCurrentDateTime: true,
+      showEventDate: false,
+      showCurrentTime: true,
+      showCurrentDate: false,
       visibleUnits: {
         days: false,
         hours: true,
@@ -383,6 +386,10 @@ test('createTimerPreset saves, matches, prioritizes, and sanitizes D-Day Counter
   });
   assert.equal(hoursOnlyPreset.ok, true);
   if (hoursOnlyPreset.ok) {
+    assert.equal(hoursOnlyPreset.preset.eventConfig?.titleSizePx, 42);
+    assert.equal(hoursOnlyPreset.preset.eventConfig?.showEventDate, false);
+    assert.equal(hoursOnlyPreset.preset.eventConfig?.showCurrentTime, true);
+    assert.equal(hoursOnlyPreset.preset.eventConfig?.showCurrentDate, false);
     assert.deepEqual(hoursOnlyPreset.preset.eventConfig?.visibleUnits, {
       days: false,
       hours: true,

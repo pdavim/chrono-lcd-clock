@@ -85,11 +85,13 @@ import {
   getFontDefinition,
   isTimerClockMode,
   resolveEventTargetTimestampMs,
+  resolveEventVisibilityFlags,
   resolveNextTargetTimestampMs,
   resolveSettingsThemeVars,
   sanitizeAlarmClockConfig,
   sanitizeCountdownTarget,
   sanitizeEventConfig,
+  sanitizeEventTitleSizePx,
   sanitizeFocusConfig,
   sanitizeIntervalConfig,
   sanitizeJujitsuConfig,
@@ -611,6 +613,10 @@ export default function App() {
     );
     root.style.setProperty('--clock-size-vw', String(settings.clockSizeVw));
     root.style.setProperty('--clock-width-em', String(widthEm));
+    root.style.setProperty(
+      '--event-title-size-px',
+      String(sanitizeEventTitleSizePx(settings.eventConfig.titleSizePx))
+    );
     root.style.setProperty('--settings-accent', settingsTheme.accentColor);
     root.style.setProperty('--settings-accent-fg', settingsTheme.accentFg);
     root.style.setProperty('--settings-surface', settingsTheme.surfaceBg);
@@ -627,6 +633,7 @@ export default function App() {
     eventDisplayPatternTick,
     settings.fontId,
     settings.clockSizeVw,
+    settings.eventConfig.titleSizePx,
     settings.visibleFields,
   ]);
 
@@ -755,12 +762,14 @@ export default function App() {
     return () => window.clearInterval(timerId);
   }, [settings.showDate, settings.mode, settings.liveClockTimezone]);
 
-  // Update present HH:MM:SS and DD/MM/YYYY below D-Day Counter when enabled
+  // Update present HH:MM:SS and DD/MM/YYYY below D-Day Counter when either is enabled
+  const activeEventVis = resolveEventVisibilityFlags(settings.eventConfig);
+  const shouldTickEventPresent =
+    settings.mode === ClockMode.EventCountdown &&
+    (activeEventVis.showCurrentTime || activeEventVis.showCurrentDate);
+
   useEffect(() => {
-    if (
-      settings.mode !== ClockMode.EventCountdown ||
-      !settings.eventConfig.showCurrentDateTime
-    ) {
+    if (!shouldTickEventPresent) {
       return undefined;
     }
 
@@ -776,7 +785,7 @@ export default function App() {
     updateEventPresent();
     const timerId = window.setInterval(updateEventPresent, 250);
     return () => window.clearInterval(timerId);
-  }, [settings.mode, settings.eventConfig.showCurrentDateTime]);
+  }, [shouldTickEventPresent]);
 
   // Update HH:MM:SS Session Elapsed sub-counter cleanly when enabled
   useEffect(() => {
@@ -2480,15 +2489,31 @@ export default function App() {
         countdownTarget: cleanTarget,
       }));
     } else if (preset.mode === ClockMode.EventCountdown && preset.eventConfig) {
+      const currentEvt = settingsRef.current.eventConfig;
+      const hasExplicitCurrentFlags =
+        typeof preset.eventConfig.showCurrentTime === 'boolean' ||
+        typeof preset.eventConfig.showCurrentDate === 'boolean' ||
+        typeof preset.eventConfig.showCurrentDateTime === 'boolean';
       const cleanEvent = sanitizeEventConfig({
         ...preset.eventConfig,
-        showCurrentDateTime:
-          typeof preset.eventConfig.showCurrentDateTime === 'boolean'
-            ? preset.eventConfig.showCurrentDateTime
-            : settingsRef.current.eventConfig.showCurrentDateTime,
+        titleSizePx:
+          typeof preset.eventConfig.titleSizePx === 'number'
+            ? preset.eventConfig.titleSizePx
+            : currentEvt.titleSizePx,
+        showEventDate:
+          typeof preset.eventConfig.showEventDate === 'boolean'
+            ? preset.eventConfig.showEventDate
+            : currentEvt.showEventDate,
+        ...(hasExplicitCurrentFlags
+          ? {}
+          : {
+              showCurrentTime: currentEvt.showCurrentTime,
+              showCurrentDate: currentEvt.showCurrentDate,
+              showCurrentDateTime: currentEvt.showCurrentDateTime,
+            }),
         visibleUnits: preset.eventConfig.visibleUnits
           ? preset.eventConfig.visibleUnits
-          : settingsRef.current.eventConfig.visibleUnits,
+          : currentEvt.visibleUnits,
       });
       const targetMs = resolveEventTargetTimestampMs(cleanEvent);
       const remaining = Math.max(0, targetMs - Date.now());

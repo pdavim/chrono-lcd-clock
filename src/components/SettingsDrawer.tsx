@@ -50,6 +50,8 @@ import {
   JUJITSU_SOUND_OPTIONS,
   JujitsuSoundId,
   LiveClockTimezone,
+  MAX_EVENT_TITLE_SIZE_PX,
+  MIN_EVENT_TITLE_SIZE_PX,
   TimeFieldKey,
   TimeUntilTarget,
   computeMsUntilAlarm,
@@ -64,7 +66,9 @@ import {
   formatTimeUntilLabel,
   getEventDisplayTitle,
   isTimerClockMode,
+  resolveEventVisibilityFlags,
   resolveNextTargetTimestampMs,
+  sanitizeEventTitleSizePx,
   sanitizeEventVisibleUnits,
   toggleEventVisibleUnit,
 } from '../utils/time';
@@ -337,6 +341,10 @@ export function SettingsDrawer({
   const cleanEventUnits = sanitizeEventVisibleUnits(
     settings.eventConfig.visibleUnits
   );
+  const cleanEventVis = resolveEventVisibilityFlags(settings.eventConfig);
+  const cleanEventTitleSizePx = sanitizeEventTitleSizePx(
+    settings.eventConfig.titleSizePx
+  );
   const activeEventUnitCount = countActiveEventUnits(cleanEventUnits);
   const activeEventUnitLabels = EVENT_UNIT_META.filter(
     (u) => cleanEventUnits[u.key]
@@ -537,7 +545,45 @@ export function SettingsDrawer({
                       />
                     </div>
 
+                    {/* Event Title Text Size Slider */}
                     <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-col min-w-0">
+                        <label
+                          htmlFor="event-title-size-slider"
+                          className="text-xs font-medium text-slate-300 whitespace-nowrap"
+                        >
+                          Event Title Size
+                        </label>
+                        <span className="text-[11px] text-slate-400">
+                          Adjust event title text size
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <input
+                          id="event-title-size-slider"
+                          aria-label="Event Title Size"
+                          type="range"
+                          min={MIN_EVENT_TITLE_SIZE_PX}
+                          max={MAX_EVENT_TITLE_SIZE_PX}
+                          step={1}
+                          value={cleanEventTitleSizePx}
+                          onChange={(e) =>
+                            onChangeEventConfig({
+                              titleSizePx: parseInt(e.target.value, 10),
+                            })
+                          }
+                          className="h-11 w-36 sm:w-44 settings-range cursor-pointer"
+                        />
+                        <span
+                          data-testid="event-title-size-value"
+                          className="w-10 text-right text-xs font-semibold text-slate-300 tabular-nums"
+                        >
+                          {cleanEventTitleSizePx}px
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 border-t border-white/8 pt-3">
                       <label
                         htmlFor="event-date-input"
                         className="text-xs font-medium text-slate-300 whitespace-nowrap shrink-0"
@@ -555,6 +601,40 @@ export function SettingsDrawer({
                         }}
                         className="dark-date-input h-11 w-48 sm:w-56 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-semibold text-white settings-focus-ring"
                       />
+                    </div>
+
+                    {/* Event Date Show / Hide Control */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-xs font-medium text-slate-300">
+                          Event Date Display
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          Show or hide event date next to title
+                        </span>
+                      </div>
+                      <button
+                        id="event-show-target-date-switch"
+                        type="button"
+                        role="switch"
+                        aria-checked={cleanEventVis.showEventDate}
+                        aria-label="Event Date Display"
+                        onClick={() =>
+                          onChangeEventConfig({
+                            showEventDate: !cleanEventVis.showEventDate,
+                          })
+                        }
+                        className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
+                          cleanEventVis.showEventDate
+                            ? 'settings-accent-soft'
+                            : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <Calendar className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {cleanEventVis.showEventDate ? 'Show' : 'Hide'}
+                        </span>
+                      </button>
                     </div>
 
                     <div className="flex items-center justify-between gap-3">
@@ -668,43 +748,73 @@ export function SettingsDrawer({
                       </div>
                     </div>
 
-                    {/* Present Time & Date Below Main Counter Toggle */}
-                    <div className="flex items-center justify-between gap-3 border-t border-white/8 pt-3">
-                      <div className="flex flex-col min-w-0">
-                        <span className="text-xs font-medium text-slate-200">
-                          Current Time &amp; Date
-                        </span>
-                        <span className="text-[11px] text-slate-400">
-                          Show present hour &amp; date below main counter
-                        </span>
+                    {/* Separate Controls for Current Time and Current Date Below Main Counter */}
+                    <div className="flex flex-col gap-3 border-t border-white/8 pt-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-xs font-medium text-slate-200">
+                            Current Time
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            Show present hour below main counter
+                          </span>
+                        </div>
+                        <button
+                          id="event-show-current-time-switch"
+                          type="button"
+                          role="switch"
+                          aria-checked={cleanEventVis.showCurrentTime}
+                          aria-label="Current Time"
+                          onClick={() =>
+                            onChangeEventConfig({
+                              showCurrentTime: !cleanEventVis.showCurrentTime,
+                            })
+                          }
+                          className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
+                            cleanEventVis.showCurrentTime
+                              ? 'settings-accent-soft'
+                              : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          <Clock className="h-4 w-4" aria-hidden="true" />
+                          <span>
+                            {cleanEventVis.showCurrentTime ? 'Show' : 'Hide'}
+                          </span>
+                        </button>
                       </div>
-                      <button
-                        id="event-show-current-datetime-switch"
-                        type="button"
-                        role="switch"
-                        aria-checked={Boolean(
-                          settings.eventConfig.showCurrentDateTime
-                        )}
-                        aria-label="Current Time & Date"
-                        onClick={() =>
-                          onChangeEventConfig({
-                            showCurrentDateTime:
-                              !settings.eventConfig.showCurrentDateTime,
-                          })
-                        }
-                        className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
-                          settings.eventConfig.showCurrentDateTime
-                            ? 'settings-accent-soft'
-                            : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        <Clock className="h-4 w-4" aria-hidden="true" />
-                        <span>
-                          {settings.eventConfig.showCurrentDateTime
-                            ? 'Show'
-                            : 'Hide'}
-                        </span>
-                      </button>
+
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-xs font-medium text-slate-200">
+                            Current Date
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            Show present date below main counter
+                          </span>
+                        </div>
+                        <button
+                          id="event-show-current-date-switch"
+                          type="button"
+                          role="switch"
+                          aria-checked={cleanEventVis.showCurrentDate}
+                          aria-label="Current Date"
+                          onClick={() =>
+                            onChangeEventConfig({
+                              showCurrentDate: !cleanEventVis.showCurrentDate,
+                            })
+                          }
+                          className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
+                            cleanEventVis.showCurrentDate
+                              ? 'settings-accent-soft'
+                              : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          <Calendar className="h-4 w-4" aria-hidden="true" />
+                          <span>
+                            {cleanEventVis.showCurrentDate ? 'Show' : 'Hide'}
+                          </span>
+                        </button>
+                      </div>
                     </div>
 
                     <div
@@ -1379,6 +1489,37 @@ export function SettingsDrawer({
                       </span>
                     </div>
                   </div>
+
+                  {settings.mode === ClockMode.EventCountdown && (
+                    <div className="flex items-center justify-between gap-3">
+                      <label
+                        htmlFor="display-event-title-size-slider"
+                        className="text-xs font-medium text-slate-300 whitespace-nowrap shrink-0"
+                      >
+                        Event Title Size
+                      </label>
+                      <div className="flex items-center gap-3">
+                        <input
+                          id="display-event-title-size-slider"
+                          aria-label="Event Title Size"
+                          type="range"
+                          min={MIN_EVENT_TITLE_SIZE_PX}
+                          max={MAX_EVENT_TITLE_SIZE_PX}
+                          step={1}
+                          value={cleanEventTitleSizePx}
+                          onChange={(e) =>
+                            onChangeEventConfig({
+                              titleSizePx: parseInt(e.target.value, 10),
+                            })
+                          }
+                          className="h-11 w-36 sm:w-48 settings-range cursor-pointer"
+                        />
+                        <span className="w-10 text-right text-xs font-medium text-slate-400 tabular-nums">
+                          {cleanEventTitleSizePx}px
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Group 2: Main Screen Controls & Overlays */}
@@ -1446,45 +1587,108 @@ export function SettingsDrawer({
                       </button>
                     </div>
 
-                    {/* D-Day Counter Current Time & Date Toggle (when D-Day mode active) */}
+                    {/* D-Day Counter Event Date, Current Time, and Current Date Toggles */}
                     {settings.mode === ClockMode.EventCountdown && (
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-xs font-medium text-slate-200">
-                            Current Time &amp; Date
-                          </span>
-                          <span className="text-[11px] text-slate-400">
-                            Present hour &amp; date below D-Day counter
-                          </span>
+                      <>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-xs font-medium text-slate-200">
+                              Event Date
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              Target date next to event title
+                            </span>
+                          </div>
+                          <button
+                            id="display-event-target-date-switch"
+                            type="button"
+                            role="switch"
+                            aria-checked={cleanEventVis.showEventDate}
+                            aria-label="Event Date"
+                            onClick={() =>
+                              onChangeEventConfig({
+                                showEventDate: !cleanEventVis.showEventDate,
+                              })
+                            }
+                            className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
+                              cleanEventVis.showEventDate
+                                ? 'settings-accent-soft'
+                                : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            <Calendar className="h-4 w-4" aria-hidden="true" />
+                            <span>
+                              {cleanEventVis.showEventDate ? 'Show' : 'Hide'}
+                            </span>
+                          </button>
                         </div>
-                        <button
-                          id="display-event-current-datetime-switch"
-                          type="button"
-                          role="switch"
-                          aria-checked={Boolean(
-                            settings.eventConfig.showCurrentDateTime
-                          )}
-                          aria-label="Current Time & Date"
-                          onClick={() =>
-                            onChangeEventConfig({
-                              showCurrentDateTime:
-                                !settings.eventConfig.showCurrentDateTime,
-                            })
-                          }
-                          className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
-                            settings.eventConfig.showCurrentDateTime
-                              ? 'settings-accent-soft'
-                              : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          <Clock className="h-4 w-4" aria-hidden="true" />
-                          <span>
-                            {settings.eventConfig.showCurrentDateTime
-                              ? 'Show'
-                              : 'Hide'}
-                          </span>
-                        </button>
-                      </div>
+
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-xs font-medium text-slate-200">
+                              Current Time
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              Present hour below D-Day counter
+                            </span>
+                          </div>
+                          <button
+                            id="display-event-current-time-switch"
+                            type="button"
+                            role="switch"
+                            aria-checked={cleanEventVis.showCurrentTime}
+                            aria-label="Current Time"
+                            onClick={() =>
+                              onChangeEventConfig({
+                                showCurrentTime: !cleanEventVis.showCurrentTime,
+                              })
+                            }
+                            className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
+                              cleanEventVis.showCurrentTime
+                                ? 'settings-accent-soft'
+                                : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            <Clock className="h-4 w-4" aria-hidden="true" />
+                            <span>
+                              {cleanEventVis.showCurrentTime ? 'Show' : 'Hide'}
+                            </span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-xs font-medium text-slate-200">
+                              Current Date
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              Present date below D-Day counter
+                            </span>
+                          </div>
+                          <button
+                            id="display-event-current-date-switch"
+                            type="button"
+                            role="switch"
+                            aria-checked={cleanEventVis.showCurrentDate}
+                            aria-label="Current Date"
+                            onClick={() =>
+                              onChangeEventConfig({
+                                showCurrentDate: !cleanEventVis.showCurrentDate,
+                              })
+                            }
+                            className={`flex h-11 min-w-[82px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer settings-focus-outline ${
+                              cleanEventVis.showCurrentDate
+                                ? 'settings-accent-soft'
+                                : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            <Calendar className="h-4 w-4" aria-hidden="true" />
+                            <span>
+                              {cleanEventVis.showCurrentDate ? 'Show' : 'Hide'}
+                            </span>
+                          </button>
+                        </div>
+                      </>
                     )}
 
                     {/* Show Date (DD/MM/YYYY) Toggle */}

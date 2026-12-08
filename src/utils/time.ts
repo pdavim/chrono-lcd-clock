@@ -162,11 +162,19 @@ export interface EventDisplaySegment {
   formatted: string;
 }
 
+export const MIN_EVENT_TITLE_SIZE_PX = 14;
+export const MAX_EVENT_TITLE_SIZE_PX = 64;
+export const DEFAULT_EVENT_TITLE_SIZE_PX = 24;
+
 export interface EventCountdownConfig {
   title: string;
+  titleSizePx?: number;
   dateIso: string;
   hh: number;
   mm: number;
+  showEventDate?: boolean;
+  showCurrentTime?: boolean;
+  showCurrentDate?: boolean;
   showCurrentDateTime?: boolean;
   visibleUnits?: EventVisibleUnits;
 }
@@ -420,9 +428,13 @@ export const DEFAULT_SETTINGS: ClockSettings = {
   },
   eventConfig: {
     title: '7 de Janeiro',
+    titleSizePx: DEFAULT_EVENT_TITLE_SIZE_PX,
     dateIso: getDefaultEventDateIso(),
     hh: 0,
     mm: 0,
+    showEventDate: true,
+    showCurrentTime: true,
+    showCurrentDate: true,
     showCurrentDateTime: true,
     visibleUnits: { ...DEFAULT_EVENT_VISIBLE_UNITS },
   },
@@ -712,6 +724,47 @@ export function toggleEventVisibleUnit(
   };
 }
 
+export function sanitizeEventTitleSizePx(raw?: number | null): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return DEFAULT_EVENT_TITLE_SIZE_PX;
+  }
+  return Math.min(
+    MAX_EVENT_TITLE_SIZE_PX,
+    Math.max(MIN_EVENT_TITLE_SIZE_PX, Math.round(raw))
+  );
+}
+
+export function resolveEventVisibilityFlags(
+  raw?: Partial<EventCountdownConfig> | null
+): {
+  showEventDate: boolean;
+  showCurrentTime: boolean;
+  showCurrentDate: boolean;
+  showCurrentDateTime: boolean;
+} {
+  const showEventDate =
+    typeof raw?.showEventDate === 'boolean' ? raw.showEventDate : true;
+  const legacyShowBoth =
+    typeof raw?.showCurrentDateTime === 'boolean'
+      ? raw.showCurrentDateTime
+      : true;
+  const showCurrentTime =
+    typeof raw?.showCurrentTime === 'boolean'
+      ? raw.showCurrentTime
+      : legacyShowBoth;
+  const showCurrentDate =
+    typeof raw?.showCurrentDate === 'boolean'
+      ? raw.showCurrentDate
+      : legacyShowBoth;
+
+  return {
+    showEventDate,
+    showCurrentTime,
+    showCurrentDate,
+    showCurrentDateTime: showCurrentTime || showCurrentDate,
+  };
+}
+
 export function sanitizeEventConfig(
   raw?: Partial<EventCountdownConfig> | null,
   fallbackDateIso?: string
@@ -726,25 +779,27 @@ export function sanitizeEventConfig(
       ? raw.title.replace(/[\r\n]+/g, ' ').slice(0, 48)
       : DEFAULT_SETTINGS.eventConfig.title;
 
+  const titleSizePx = sanitizeEventTitleSizePx(raw?.titleSizePx);
+
   const candidateDate = typeof raw?.dateIso === 'string' ? raw.dateIso.trim() : '';
   const safeFallback =
     fallbackDateIso && isValidDateIso(fallbackDateIso)
       ? fallbackDateIso.trim()
       : getDefaultEventDateIso();
 
-  const showCurrentDateTime =
-    typeof raw?.showCurrentDateTime === 'boolean'
-      ? raw.showCurrentDateTime
-      : (DEFAULT_SETTINGS.eventConfig.showCurrentDateTime ?? true);
-
+  const visibility = resolveEventVisibilityFlags(raw);
   const visibleUnits = sanitizeEventVisibleUnits(raw?.visibleUnits);
 
   return {
     title: rawTitle,
+    titleSizePx,
     dateIso: isValidDateIso(candidateDate) ? candidateDate : safeFallback,
     hh: clampInt(raw?.hh, 0, 23),
     mm: clampInt(raw?.mm, 0, 59),
-    showCurrentDateTime,
+    showEventDate: visibility.showEventDate,
+    showCurrentTime: visibility.showCurrentTime,
+    showCurrentDate: visibility.showCurrentDate,
+    showCurrentDateTime: visibility.showCurrentDateTime,
     visibleUnits,
   };
 }

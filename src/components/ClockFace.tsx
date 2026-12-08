@@ -17,6 +17,7 @@ import {
   formatEventTargetLabel,
   formatTimeUntilLabel,
   getEventDisplayTitle,
+  resolveEventVisibilityFlags,
   sanitizeEventVisibleUnits,
 } from '../utils/time';
 
@@ -88,6 +89,8 @@ export function ClockFace({
   onStopRingingAlarm,
   onSnoozeRingingAlarm,
 }: ClockFaceProps) {
+  const eventVis = resolveEventVisibilityFlags(eventConfig);
+
   const renderStatusLine = () => {
     if (isAlarmClockRinging) {
       return (
@@ -326,20 +329,36 @@ export function ClockFace({
         <div
           data-testid="event-countdown-status"
           aria-live={reached ? 'assertive' : 'polite'}
-          className="mb-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 max-w-[92vw] text-center text-base sm:text-xl md:text-2xl font-semibold tracking-wider opacity-95 tabular-nums select-none"
+          className="mb-5 sm:mb-6 flex flex-col items-center justify-center gap-1.5 max-w-[92vw] text-center tracking-wide opacity-95 tabular-nums select-none"
         >
           <span
             data-testid="event-countdown-title"
-            className="truncate max-w-[78vw] sm:max-w-[56vw]"
+            className="event-title-text max-w-[90vw] sm:max-w-[78vw] font-semibold text-balance line-clamp-2 break-words"
           >
             {eventTitle}
           </span>
-          <span aria-hidden="true" className="opacity-45">
-            ·
-          </span>
-          <span className="font-normal opacity-80 whitespace-nowrap">
-            {reached ? `D-Day Reached · ${targetLabel}` : targetLabel}
-          </span>
+          {(reached || eventVis.showEventDate) && (
+            <div className="flex flex-wrap items-center justify-center gap-2 text-sm sm:text-lg md:text-xl font-normal opacity-80">
+              {reached && (
+                <span className="font-semibold opacity-95 whitespace-nowrap">
+                  D-Day Reached
+                </span>
+              )}
+              {reached && eventVis.showEventDate && (
+                <span aria-hidden="true" className="opacity-45">
+                  ·
+                </span>
+              )}
+              {eventVis.showEventDate && (
+                <span
+                  data-testid="event-countdown-target-date"
+                  className="whitespace-nowrap"
+                >
+                  {targetLabel}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       );
     }
@@ -401,9 +420,13 @@ export function ClockFace({
   };
 
   const shouldBlinkDigits = isAlarmBlinking || isAlarmClockRinging;
+  const showEventPresentTime =
+    mode === ClockMode.EventCountdown && eventVis.showCurrentTime;
+  const showEventPresentDate =
+    mode === ClockMode.EventCountdown && eventVis.showCurrentDate;
   const showEventPresentDateTime =
-    mode === ClockMode.EventCountdown && Boolean(eventConfig.showCurrentDateTime);
-  const showStandaloneDate = showDate && !showEventPresentDateTime;
+    showEventPresentTime || showEventPresentDate;
+  const showStandaloneDate = mode !== ClockMode.EventCountdown && showDate;
   const activeEventUnits = sanitizeEventVisibleUnits(eventConfig.visibleUnits);
   const activeEventMeta = EVENT_UNIT_META.filter((u) => activeEventUnits[u.key]);
   const eventPatternParts = eventDisplayPattern.split(':');
@@ -508,30 +531,36 @@ export function ClockFace({
                 aria-label="Current time and date"
                 className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 text-base sm:text-xl md:text-2xl opacity-80 tabular-nums"
               >
-                <span
-                  data-testid="event-present-time"
-                  className="session-subcounter-digits"
-                >
-                  {eventPresentTimeText}
-                </span>
-                <span aria-hidden="true" className="opacity-45">
-                  ·
-                </span>
-                <span
-                  data-testid="event-present-date"
-                  className="inline-flex items-baseline"
-                >
-                  {eventPresentDateText.split('/').map((part, idx, arr) => (
-                    <React.Fragment key={`evt-present-date-${idx}`}>
-                      <span className="session-subcounter-digits">{part}</span>
-                      {idx < arr.length - 1 && (
-                        <span className="mx-1 font-sans font-semibold opacity-70">
-                          /
-                        </span>
-                      )}
-                    </React.Fragment>
-                  ))}
-                </span>
+                {showEventPresentTime && (
+                  <span
+                    data-testid="event-present-time"
+                    className="session-subcounter-digits"
+                  >
+                    {eventPresentTimeText}
+                  </span>
+                )}
+                {showEventPresentTime && showEventPresentDate && (
+                  <span aria-hidden="true" className="opacity-45">
+                    ·
+                  </span>
+                )}
+                {showEventPresentDate && (
+                  <span
+                    data-testid="event-present-date"
+                    className="inline-flex items-baseline"
+                  >
+                    {eventPresentDateText.split('/').map((part, idx, arr) => (
+                      <React.Fragment key={`evt-present-date-${idx}`}>
+                        <span className="session-subcounter-digits">{part}</span>
+                        {idx < arr.length - 1 && (
+                          <span className="mx-1 font-sans font-semibold opacity-70">
+                            /
+                          </span>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </span>
+                )}
               </div>
             )}
 

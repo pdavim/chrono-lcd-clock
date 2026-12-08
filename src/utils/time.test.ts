@@ -40,14 +40,19 @@ import {
   formatRemainingTimeBrief,
   formatSessionElapsedHhMmSs,
   formatTimeUntilLabel,
+  DEFAULT_EVENT_TITLE_SIZE_PX,
+  MAX_EVENT_TITLE_SIZE_PX,
+  MIN_EVENT_TITLE_SIZE_PX,
   getDefaultEventDateIso,
   getEventDisplayTitle,
   isValidDateIso,
+  resolveEventVisibilityFlags,
   resolveNextTargetTimestampMs,
   resolveSettingsThemeVars,
   sanitizeAlarmClockConfig,
   sanitizeCountdownTarget,
   sanitizeEventConfig,
+  sanitizeEventTitleSizePx,
   sanitizeEventVisibleUnits,
   sanitizeFocusConfig,
   sanitizeIntervalConfig,
@@ -1062,3 +1067,55 @@ test('D-Day Counter cascades disabled units (Days -> Hours -> Minutes -> Seconds
     { days: true, hours: true, minutes: true, seconds: false }
   );
 });
+
+test('D-Day Counter sanitizes Event Title size slider bounds, Event Date Show/Hide, and separate Current Time & Current Date toggles', () => {
+  assert.equal(sanitizeEventTitleSizePx(undefined), DEFAULT_EVENT_TITLE_SIZE_PX);
+  assert.equal(sanitizeEventTitleSizePx(Number.NaN), DEFAULT_EVENT_TITLE_SIZE_PX);
+  assert.equal(sanitizeEventTitleSizePx(8), MIN_EVENT_TITLE_SIZE_PX);
+  assert.equal(sanitizeEventTitleSizePx(120), MAX_EVENT_TITLE_SIZE_PX);
+  assert.equal(sanitizeEventTitleSizePx(38.6), 39);
+
+  // Legacy showCurrentDateTime: false propagates to both showCurrentTime and showCurrentDate
+  const legacyHidden = sanitizeEventConfig({
+    title: '7 de Janeiro',
+    dateIso: '2027-01-07',
+    hh: 0,
+    mm: 0,
+    showCurrentDateTime: false,
+  });
+  assert.equal(legacyHidden.showEventDate, true);
+  assert.equal(legacyHidden.showCurrentTime, false);
+  assert.equal(legacyHidden.showCurrentDate, false);
+  assert.equal(legacyHidden.showCurrentDateTime, false);
+
+  // Independent toggles: Hide Event Date, Show Current Time only, Hide Current Date, custom titleSizePx
+  const customControls = sanitizeEventConfig({
+    title: 'Grande Final',
+    titleSizePx: 44,
+    dateIso: '2027-01-07',
+    hh: 18,
+    mm: 30,
+    showEventDate: false,
+    showCurrentTime: true,
+    showCurrentDate: false,
+  });
+  assert.equal(customControls.titleSizePx, 44);
+  assert.equal(customControls.showEventDate, false);
+  assert.equal(customControls.showCurrentTime, true);
+  assert.equal(customControls.showCurrentDate, false);
+  assert.equal(customControls.showCurrentDateTime, true);
+
+  // Date only (Time hidden)
+  const dateOnlyVis = resolveEventVisibilityFlags({
+    showEventDate: true,
+    showCurrentTime: false,
+    showCurrentDate: true,
+  });
+  assert.deepEqual(dateOnlyVis, {
+    showEventDate: true,
+    showCurrentTime: false,
+    showCurrentDate: true,
+    showCurrentDateTime: true,
+  });
+});
+

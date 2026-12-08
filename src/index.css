@@ -14,6 +14,7 @@
   --clock-font-style: normal;
   --clock-size-vw: 9.5;
   --clock-width-em: 9.15;
+  --event-title-size-px: 24;
   --settings-accent: #38ff9c;
   --settings-accent-fg: #060a0e;
   --settings-surface: #0b0f12;
@@ -116,6 +117,11 @@
   letter-spacing: 0.05em;
   line-height: 1;
   white-space: nowrap;
+}
+
+.event-title-text {
+  font-size: min(calc(var(--event-title-size-px, 24) * 1px), 13.5vw);
+  line-height: 1.18;
 }
 
 @keyframes alarmBlink {
